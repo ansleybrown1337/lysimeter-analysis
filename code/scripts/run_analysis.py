@@ -2,6 +2,7 @@
 import argparse
 from colorama import Fore, Style
 from datetime import datetime
+import pandas as pd
 import lysimeter_analysis as ly
 
 def run_analysis(
@@ -19,7 +20,9 @@ def run_analysis(
     planting_date='05-15-2022',
     harvest_date='10-15-2022',
     elevation=1274.064,
-    latitude=38.0385
+    latitude=38.0385,
+    start_date=None,
+    end_date=None,
     ):
     """
     Run the lysimeter analysis process, which includes data merging, calibration,
@@ -101,6 +104,29 @@ def run_analysis(
         merger.set_calibration_file(calibration_file)
     merger.set_timescale(input_timescale)
     calibrated_df = merger.clean_and_calibrated_data()
+
+    # Optionally clip the analysis period to a date range
+    if start_date is not None or end_date is not None:
+        # Ensure TIMESTAMP is datetime
+        calibrated_df['TIMESTAMP'] = pd.to_datetime(
+            calibrated_df['TIMESTAMP'], errors='coerce'
+        )
+
+        mask = pd.Series(True, index=calibrated_df.index)
+
+        if start_date is not None:
+            mask &= calibrated_df['TIMESTAMP'] >= pd.to_datetime(start_date)
+
+        if end_date is not None:
+            mask &= calibrated_df['TIMESTAMP'] <= pd.to_datetime(end_date)
+
+        calibrated_df = calibrated_df.loc[mask].copy()
+
+        if calibrated_df.empty:
+            raise ValueError(
+                "No data remain after applying the selected date range. "
+                "Please adjust the start or end date."
+            )
 
     # Identify Non-Standard Events (NSE)
     nse_detector = ly.non_standard_events.NonStandardEvents()
@@ -306,6 +332,16 @@ if __name__ == "__main__":
         '--elevation', type=float, 
         help='The elevation of the lysimeter site.', default=1274.064
     )
+    parser.add_argument(
+        '--start_date', type=str,
+        help='Optional start date to clip the analysis period (YYYY-MM-DD).',
+        default=None
+    )
+    parser.add_argument(
+        '--end_date', type=str,
+        help='Optional end date to clip the analysis period (YYYY-MM-DD).',
+        default=None
+    )
 
     args = parser.parse_args()
 
@@ -324,5 +360,7 @@ if __name__ == "__main__":
         planting_date=args.planting_date,
         harvest_date=args.harvest_date,
         latitude=args.latitude,
-        elevation=args.elevation
+        elevation=args.elevation,
+        start_date=args.start_date,
+        end_date=args.end_date,
     )

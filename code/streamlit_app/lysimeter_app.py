@@ -25,8 +25,10 @@ st.number_input
 import sys
 import os
 import shutil
+from datetime import date
 import streamlit as st
 import plotly.io as pio
+
 
 # Add the 'code' directory to the Python path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -34,6 +36,15 @@ from scripts.run_analysis import run_analysis  # noqa: E402
 
 # Title
 st.title("Lysimeter Data Analysis Tool")
+
+# Image
+st.image(
+    "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQoB5agBFTmO6ChuOjQQ9G9lRoplpKfg9iUgA&s",
+    caption="Colorado State University Lysimeter Project",
+    use_container_width=True,
+)
+
+
 
 # Description
 txt = (
@@ -106,6 +117,14 @@ lysimeter_type = st.selectbox(
     placeholder="Select lysimeter type to use pre-determined calibration factors",
 )
 
+# Map UI labels to backend codes expected by the calibration logic
+if lysimeter_type == "Small Lysimeter (SL)":
+    lysimeter_type_code = "SL"
+elif lysimeter_type == "Large Lysimeter (LL)":
+    lysimeter_type_code = "LL"
+else:
+    lysimeter_type_code = None
+
 threshold = st.number_input(
     "Non Standard Event (NSE) Detection Threshold (mV/V)",
     min_value=0.0001,
@@ -114,6 +133,28 @@ threshold = st.number_input(
     value=0.0034,
     format="%.4f"
 )
+
+# Default analysis window: March 15 – November 15 of current year
+current_year = date.today().year
+default_start = date(current_year, 3, 15)
+default_end = date(current_year, 11, 15)
+
+analysis_start_date = st.date_input(
+    "Start date for analysis window",
+    value=default_start,
+    help="Data earlier than this date will be excluded from the analysis.",
+)
+
+analysis_end_date = st.date_input(
+    "End date for analysis window",
+    value=default_end,
+    help="Data later than this date will be excluded from the analysis.",
+)
+
+analysis_window_valid = analysis_start_date <= analysis_end_date
+if not analysis_window_valid:
+    st.error("Start date must be on or before the end date.")
+
 
 # Load Cell Calibration Settings (collapsible)
 with st.expander("Custom Load Cell Calibration Settings (Optional)", expanded=False):
@@ -183,19 +224,27 @@ if st.button("Run Analysis"):
     if missing_files:
         for missing_file in missing_files:
             st.error(f"Missing required input: {missing_file}")
+    elif not analysis_window_valid:
+        st.error("Please correct the analysis date range before running the analysis.")
     else:
         output_directory = '.'
         os.makedirs(output_directory, exist_ok=True)
 
         # Define the directory path
         data_directory_path = os.path.join(output_directory, 'data_directory')
-        
+
         # Clear the data directory if it already exists
         if os.path.exists(data_directory_path):
-            shutil.rmtree(data_directory_path)
+            try:
+                shutil.rmtree(data_directory_path)
+            except PermissionError:
+                # On Windows a file may be locked for a moment
+                # Fall back to a best effort removal and continue
+                shutil.rmtree(data_directory_path, ignore_errors=True)
 
         # Recreate the directory
         os.makedirs(data_directory_path, exist_ok=True)
+
         
         # Save the uploaded files in the clean data directory
         for data_file in st.session_state['data_directory']:
@@ -238,7 +287,7 @@ if st.button("Run Analysis"):
                 input_timescale=input_timescale,
                 manual_nse_file_path=manual_nse_file_path,
                 frequency=frequency,
-                lysimeter_type=lysimeter_type,
+                lysimeter_type=lysimeter_type_code,
                 custom_alpha=custom_alpha if custom_alpha else None,
                 custom_beta=custom_beta if custom_beta else None,
                 threshold=threshold,
@@ -248,8 +297,11 @@ if st.button("Run Analysis"):
                 harvest_date=harvest_date.strftime(
                     '%m-%d-%Y') if harvest_date else None,
                 latitude=latitude,
-                elevation=elevation
+                elevation=elevation,
+                start_date=analysis_start_date.strftime("%Y-%m-%d"),
+                end_date=analysis_end_date.strftime("%Y-%m-%d"),
             )
+
 
             st.success("Analysis Completed!")
 
@@ -263,7 +315,8 @@ if st.button("Run Analysis"):
             st.session_state['report_str'] = report_str
 
         except Exception as e:
-            st.error(f"An error occurred during analysis: {str(e)}")
+            st.exception(e)
+
 
 # Check if results exist in session state and display them
 if 'eta_df' in st.session_state:
