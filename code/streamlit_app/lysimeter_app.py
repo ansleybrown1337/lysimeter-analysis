@@ -246,8 +246,20 @@ def show_results(results, start, end):
     plots = {
         title: (name, fig) for (title, name), fig in zip(PLOTS, figures) if fig is not None
     }
-    title = st.selectbox("Plot", list(plots))
+    title = st.selectbox("Plot", list(plots), index=len(plots)-1 if figures[-1] is not None else 0)
     name, fig = plots[title]
+    if figures[-1] is not None and figures[-1].layout.meta["fits"]:
+        rows = figures[-1].layout.meta["fits"]
+        st.subheader("Estimated crop stages")
+        st.caption("Least squares by load cell. Diamonds mark estimated transitions on the "
+                   "crop coefficient plot. Verify dates against field observations.")
+        for row in rows:
+            if "Warning" in row:
+                st.warning(f"{row['Series']} — {row['Warning']}")
+        table = pd.DataFrame(rows)
+        st.dataframe(table.drop(columns=["Warning"], errors="ignore").round(4).set_index("Series").T.fillna("—").astype(str))
+        st.download_button("Download Kc parameters (CSV)", table.to_csv(index=False),
+                           f"kc_parameters_{stem}.csv", "text/csv")
     st.plotly_chart(fig, width="stretch")
     st.download_button(
         f"Download {title} plot (HTML)", fig.to_html(), f"{name}_{stem}.html", "text/html"
@@ -352,6 +364,12 @@ def main():
         st.info("Select daily output to include weather, ETr and Kc.")
         weather = None
     if weather is not None:
+        methods = {"fao56": "FAO-56 style · Four stages", "polynomial": "Quadratic",
+                   "none": "Observed values only"}
+        settings["kc_fit"] = st.selectbox("Kc curve", list(methods), format_func=methods.get)
+        if settings["kc_fit"] == "fao56":
+            st.caption("Enter planting and harvest dates below for one complete crop cycle. "
+                       "The fit estimates stage transitions from ETa / alfalfa ETr.")
         daily = preview(weather, weather=True) - pd.Timedelta(days=1)
         st.caption(
             f"Weather covers {daily.min().date()} through {daily.max().date()} "
@@ -388,8 +406,7 @@ def main():
                 "Harvest date", HARVEST if example else None, key=f"harvest-{example}"
             )
             st.caption(
-                "Crop dates restrict the Kc plot only. Leave both blank to use all selected "
-                "dates. A quadratic fit requires at least three finite values."
+                "Crop dates set the Kc plot and fit window. They do not change measured ET."
             )
             if (planting is None) != (harvest is None) or (planting and planting > harvest):
                 st.error("Enter both crop dates in chronological order, or clear both.")

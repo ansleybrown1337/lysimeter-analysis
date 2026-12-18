@@ -36,6 +36,10 @@ class TestApp(unittest.TestCase):
         self.assertTrue(all(plot is not None for plot in plots))
         self.assertIn("Readings retained: 14,784", report)
         self.assertIn("Daily rows with ETr: 154 of 154", report)
+        self.assertEqual(plots[-1].layout.meta["method"], "fao56")
+        self.assertEqual(len(plots[-1].layout.meta["fits"]), 2)
+        self.assertIn("Development starts", report)
+        self.assertEqual(df.filter(regex="_Kc_fao56$").shape, (154, 2))
         # Regression targets from the original pipeline on the physically
         # truncated May 15–October 15 input. These are not validation data.
         for cell, expected in [("SM50_1_Avg", 713.25161649), ("SM50_2_Avg", 707.68613788)]:

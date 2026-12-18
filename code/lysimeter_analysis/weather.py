@@ -3,6 +3,7 @@
 from .dat_file_merger import date_bounds, in_window, parse_timestamps
 import pandas as pd
 import numpy as np
+from .kc_curve import fit_kc_curve
 import os
 from datetime import datetime
 from pyfao56.refet import ascedaily
@@ -282,69 +283,64 @@ class WeatherETR:
 
         return fig
 
-    def plot_kc_with_fit(self, kc_columns=None):
-        """
-        Plots a time series of Kc values, saves it as an HTML file, and returns the 
-        Plotly figure.
-        
-        Args:
-            kc_columns (list): List of column names for Crop Coefficient (Kc).
-                               If None, it will automatically detect columns ending 
-                               with '_Kc'.
-        
-        Returns:
-            plotly.graph_objects.Figure: The Plotly figure object.
-        """
-        if self.df is None:
-            raise ValueError(
-                "DataFrame is empty. Please load and preprocess data first."
-                )
-        
+    def plot_kc_with_fit(self, kc_columns=None, method="polynomial"):
+        """Plot observed daily ratios and optionally fit each load cell independently."""
+        if method not in ("fao56", "polynomial", "none"):
+            raise ValueError("Unknown Kc curve method.")
         if kc_columns is None:
-            kc_columns = [col for col in self.df.columns if col.endswith('_Kc')]
-        
-        fig = go.Figure()
-
-        # Filter the DataFrame for the period between planting and harvest, if defined
-        if self.planting_date and self.harvest_date:
-            df_filtered = self.df[(self.df['TIMESTAMP'] >= pd.Timestamp(self.planting_date)) &
-                                  (self.df['TIMESTAMP'] <= pd.Timestamp(self.harvest_date))]
-        else:
-            df_filtered = self.df
-        
-        if df_filtered.empty:
+            kc_columns = [col for col in self.df if col.endswith("_Kc")]
+        data = self.df.set_index("TIMESTAMP").sort_index()
+        start, end = self.planting_date, self.harvest_date
+        if start and end:
+            data = data.loc[pd.Timestamp(start):pd.Timestamp(end)]
+        if data.empty:
             return None
 
-        # Plot each Kc column
-        for kc_col in kc_columns:
-            if kc_col in df_filtered.columns:
-                fig.add_trace(go.Scatter(
-                    x=df_filtered['TIMESTAMP'], y=df_filtered[kc_col], mode='markers', 
-                    name=kc_col
-                ))
-                
-                # Fit a 2nd order polynomial
-                valid = df_filtered.loc[np.isfinite(df_filtered[kc_col])]
-                if len(valid) < 3:
+        fig = go.Figure()
+        rows = []
+        for i, col in enumerate(kc_columns):
+            color = ["#0072B2", "#D55E00", "#009E73", "#AA4499"][i % 4]
+            values = data[col].where(np.isfinite(data[col]))
+            if method == "fao56":
+                if "ETr" in data:
+                    values = values.where((data.ETr > 0) & np.isfinite(data.ETr))
+                if "Kc_day_has_readings" in data:
+                    values = values.where(data["Kc_day_has_readings"])
+            valid = values.dropna()
+            fig.add_scatter(x=valid.index, y=valid, mode="markers", name=col,
+                            marker=dict(color=color, opacity=0.5, size=6))
+            if method == "fao56":
+                row = {"Series": col}
+                rows.append(row)
+                try:
+                    if not start or not end:
+                        raise ValueError("Enter planting and harvest dates for one crop cycle.")
+                    fitted, stats = fit_kc_curve(values, start, end)
+                except ValueError as exc:
+                    row["Warning"] = f"Fit skipped. {exc}"
                     continue
-                x_vals = np.arange(len(valid))
-                y_vals = valid[kc_col].values
-                poly_fit = np.polyfit(x_vals, y_vals, 2)
-                poly_vals = np.polyval(poly_fit, x_vals)
-                
-                # Plot the polynomial fit line
-                fig.add_trace(go.Scatter(
-                    x=valid['TIMESTAMP'], y=poly_vals,
-                    mode='lines', name=f'{kc_col} Fit'
-                ))
-        
-        fig.update_layout(
-            title='Crop coefficients (quadratic fit when available)',
-            xaxis_title='Date',
-            yaxis_title='Crop Coefficient (Kc)',
-            template='plotly_white'
-        )
-        
+                row.update(stats)
+                self.df[col + "_fao56"] = self.df["TIMESTAMP"].map(fitted)
+                for label in ("Development starts", "Mid-season starts", "Late season starts"):
+                    day = pd.Timestamp(stats[label])
+                    fig.add_scatter(x=[day], y=[fitted[day]], mode="markers",
+                                    marker=dict(color=color, symbol="diamond", size=10),
+                                    name=f"{col} {label}", showlegend=False,
+                                    hovertemplate=label + " %{x|%Y-%m-%d}<extra></extra>")
+            elif method == "polynomial" and len(valid) >= 3:
+                x = (valid.index - valid.index[0]).days.to_numpy()
+                fitted = pd.Series(np.polyval(np.polyfit(x, valid, 2), x), index=valid.index)
+            else:
+                continue
+            fig.add_scatter(x=fitted.index, y=fitted, mode="lines", name=f"{col} fit",
+                            line=dict(color=color, width=3))
+
+        titles = {"fao56": "FAO-56-style seasonal fit", "polynomial": "Quadratic fit",
+                  "none": "Observed coefficients"}
+        fig.update_layout(title=titles[method] + " · Alfalfa reference",
+                          xaxis_title="Date", yaxis_title="Kc (ETa / ETr)",
+                          template="plotly_white", meta={"method": method, "fits": rows})
+
         if not self.output_directory:
             return fig
         

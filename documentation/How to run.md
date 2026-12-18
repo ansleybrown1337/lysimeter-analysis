@@ -7,8 +7,20 @@ Open the [hosted app](https://csu-lysimeter-analysis.streamlit.app/) or follow t
 1. Choose **Use example data** or upload one or more [lysimeter files](./Lysimeter%20Input%20Data%20Formatting.md) from **one instrument**. Each filename needs a timescale such as `Min5`, `Min15`, `Min60` or `Daily`. For a mixed set, select one timescale and review the excluded files.
 2. Optionally add [daily weather](./Weather%20Input%20Data%20Formatting.md), [manual events](./Manual%20NSE%20Event%20File%20Formatting.md) and [sensor coefficients](./Sensor%20Coefficients%20Formatting.md). **Use my uploads** switches back from the example.
 3. Check the first and last timestamps for each file. Set **Start date** and **End date**. Uploads default to all available readings. Both dates are inclusive in logger time. **Use full date range** resets the selection.
-4. Check the retained count, output interval, load cell calibration and event threshold. Choose **Daily** for ETr and Kc. Verify station latitude and elevation for your site. Planting and harvest dates restrict only the Kc plot. Leave both blank to use the analysis period.
+4. Check the retained count, output interval, load cell calibration and event threshold. Choose **Daily** for ETr and Kc. Verify station latitude and elevation for your site. Enter planting and harvest dates for a four-stage fit. Other plot options can use the full analysis period.
 5. Choose **Run analysis**. Download the CSV and report, then select each plot you want to save as interactive HTML. Changing inputs or settings requires a new run.
+
+### Fit a seasonal crop coefficient curve
+
+Choose **Daily**, load weather data and select **FAO-56 style · Four stages** in Streamlit. In Python use `kc_fit="fao56"` or add `--kc_fit fao56` to the example command below. Python and the command line retain the quadratic default (`polynomial`). Use `none` for observations alone.
+
+The curve follows the [FAO-56 stage geometry, Chapter 6](https://www.fao.org/4/x0490e/x0490e0b.htm). Each load cell supplies daily ETa divided by **alfalfa reference ETr**. Use the fitted values as empirical alfalfa-based ratios. FAO grass-reference tables use a different denominator. Fit one crop cycle at a time and check estimated transition dates against field observations.
+
+The [fitter](../code/lysimeter_analysis/kc_curve.py) uses a seeded differential evolution search over three integer dates. For each candidate, ordinary least squares estimates the initial, mid-season and final levels. The initial and mid-season stages are flat. Development rises linearly and late season declines linearly. Only nonnegative levels with a higher mid-season plateau qualify. Each usable day has equal weight. Missing days retain their calendar positions. Inspect extreme ratios and partial days before interpreting the result.
+
+The initial safeguards are software choices. A cycle must span 28–366 elapsed days, with at least 20 usable days, observations in both endpoint weeks and at least four observations per stage. Each stage must span at least seven days. The app flags fits reaching that minimum and skips unsupported fits. Estimates are exploratory and have no confidence intervals.
+
+The report and parameter download include stage dates, coefficient levels, sample size and in-sample RMSE in coefficient units. The results CSV retains observed Kc and adds `*_Kc_fao56` predictions within the fitted window, including gaps. Days without logger readings (`Kc_day_has_readings=False`), nonfinite ratios and nonpositive or nonfinite ETr do not contribute to fitting.
 
 ### Selecting a season
 
