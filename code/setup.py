@@ -17,6 +17,7 @@ setup(
     packages=find_packages(),
     install_requires=[
         'pandas>=2.0',
+        'scipy>=1.9',
         'plotly>=4.0.0',
         'numpy>=1.18.0',
         'pyfao56>=1.0.0',

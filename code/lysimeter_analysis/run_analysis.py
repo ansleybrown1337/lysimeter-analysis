@@ -23,6 +23,7 @@ def run_analysis(
     latitude=38.0385,
     start_date=None,
     end_date=None,
+    kc_fit="polynomial",
 ):
     """
     Run the lysimeter analysis process, which includes data merging, calibration,
@@ -64,6 +65,8 @@ def run_analysis(
     latitude : float, optional
         The latitude of the lysimeter site in decimal degrees (default is 38.0385).
 
+    kc_fit : str
+        Daily curve method: fao56, polynomial, or none.
     start_date, end_date : str or date, optional
         Inclusive calendar dates (YYYY-MM-DD) applied before calibration.
 
@@ -80,7 +83,7 @@ def run_analysis(
     etr_vs_eta_fig : plotly.graph_objects.Figure or None
         The Plotly figure object of ETa vs ETr comparison, or None if not applicable.
     kc_with_fit_fig : plotly.graph_objects.Figure or None
-        The Plotly figure object of Kc values with polynomial fit, or None if not
+        The Plotly figure object of Kc values with selected fit, or None if not
         applicable.
     report_str : str
         The run report as a single string.
@@ -150,6 +153,10 @@ def run_analysis(
     eta_fig = water_balance.plot_eta_with_nse()
     cumulative_eta_fig = water_balance.plot_cumulative_eta()
 
+    # Resampling can turn empty days into zeros. Exclude them from the curve.
+    if frequency == "D" and weather_file_path and kc_fit == "fao56":
+        observed_days = eta_df["TIMESTAMP"].dt.normalize().unique()
+
     # Aggregate data if frequency is specified
     if frequency:
         eta_df = ly.utils.aggregate_data(
@@ -172,9 +179,11 @@ def run_analysis(
         )
         weather_etr.calculate_kc()
         eta_df = weather_etr.df
+        if kc_fit == "fao56":
+            eta_df["Kc_day_has_readings"] = eta_df["TIMESTAMP"].isin(observed_days)
         if eta_df["ETr"].notna().any():
             etr_vs_eta_fig = weather_etr.plot_etr_vs_eta()
-            kc_with_fit_fig = weather_etr.plot_kc_with_fit()
+            kc_with_fit_fig = weather_etr.plot_kc_with_fit(method=kc_fit)
 
     elif frequency != "D" and weather_file_path:
         print(
@@ -202,6 +211,10 @@ def run_analysis(
     report_generator.add_ETa_Kc_info(
         planting_date, harvest_date, eta_df.get("ETr"), latitude, elevation
     )
+    if kc_with_fit_fig is not None:
+        report_generator.report_lines.append(f"Kc curve (ETa / alfalfa ETr): {kc_fit}")
+        for row in kc_with_fit_fig.layout.meta["fits"]:
+            report_generator.report_lines.extend(f"{key}: {val}" for key, val in row.items())
     report_str = report_generator.merge_report()
     if output_directory is not None:
         report_generator.export_report(output_directory)
@@ -318,6 +331,8 @@ def main():
         default=None,
     )
 
+    parser.add_argument("--kc_fit", choices=["fao56", "polynomial", "none"],
+                        default="polynomial", help="Daily alfalfa-based Kc curve method.")
     args = parser.parse_args()
 
     run_analysis(**vars(args))

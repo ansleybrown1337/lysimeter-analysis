@@ -10,6 +10,8 @@ A Python module that processes and analyzes weighing lysimeter data for quantify
 
 For a first run, choose **Use example data**, review the May 15–October 15, 2022 selection and choose **Run analysis**. For your own files, review the detected timestamps and choose an inclusive date range before processing. Run separate growing seasons individually to exclude winter.
 
+With daily weather and crop dates, [fit a four-stage seasonal Kc curve](./documentation/How%20to%20run.md#fit-a-seasonal-crop-coefficient-curve) using alfalfa reference ET.
+
  Created by:<br/>
  A.J. Brown<br/>
  Agricultural Data Scientist<br/>
