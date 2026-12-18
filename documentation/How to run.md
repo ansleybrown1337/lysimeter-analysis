@@ -1,116 +1,73 @@
-# Summary:
-This document shows users how to install and run the code in this repository.  The code will process the data, detect non-standard events (NSEs), and save the results in a specified output directory.  Additionally, it will save time series plots with NSEs highlighted.
+# Run a lysimeter analysis
 
-To run online instead use the streamlit app: 
+## Use Streamlit
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
+Open the [hosted app](https://csu-lysimeter-analysis.streamlit.app/) or follow the local instructions below to run this checkout. Features on the hosted site depend on the deployed branch.
 
+1. Choose **Use example data** or upload one or more [lysimeter files](./Lysimeter%20Input%20Data%20Formatting.md) from **one instrument**. Each filename needs a timescale such as `Min5`, `Min15`, `Min60` or `Daily`. For a mixed set, select one timescale and review the excluded files.
+2. Optionally add [daily weather](./Weather%20Input%20Data%20Formatting.md), [manual events](./Manual%20NSE%20Event%20File%20Formatting.md) and [sensor coefficients](./Sensor%20Coefficients%20Formatting.md). **Use my uploads** switches back from the example.
+3. Check the first and last timestamps for each file. Set **Start date** and **End date**. Uploads default to all available readings. Both dates are inclusive in logger time. **Use full date range** resets the selection.
+4. Check the retained count, output interval, load cell calibration and event threshold. Choose **Daily** for ETr and Kc. Verify station latitude and elevation for your site. Planting and harvest dates restrict only the Kc plot. Leave both blank to use the analysis period.
+5. Choose **Run analysis**. Download the CSV and report, then select each plot you want to save as interactive HTML. Changing inputs or settings requires a new run.
 
-To run locally on your terminal, continue with the instructions below:
+### Selecting a season
 
-## Prepare Data
-- require data: 
-    - lsyimeteter raw load cell data in mV/V (.dat file)
-- optional data:
-    - CSV with manual non-standard events (NSEs) identified (see example)
-    - local daily weather station data sufficient for calculating ASCE PM reference ET (.dat file).
-    - CSV with calibration coefficients for environmental sensors found with lysimeter raw data
+Each run covers one continuous interval. For May through October in two different years, run each year separately. A single selection from May of one year to October of the next includes the intervening winter. No snow correction is applied.
 
-The data schema for each input file type can be found in its respective guide in this repository folder:
-- [Lysimeter Data](./Lysimeter%20Input%20Data%20Formatting.md)
-- [Weather Data](./Weather%20Input%20Data%20Formatting.md)
-- [Manual NSE Data](./Manual%20NSE%20Event%20File%20Formatting.md)
-- [Sensor Coefficients](./Sensor%20Coefficients%20Formatting.md)
+The reader scans timestamps and filters records before sensor calibration, event detection, differencing and interpolation. Changes in load use only the retained readings. The first observation has no preceding reading in that run. Cumulative ET starts over with each run. Reprocessing a subset can therefore differ from cropping an existing plot.
 
-## Navigate to Project Directory:
-```
-cd {insert file path here}
-```
+Invalid timestamps are excluded. The app rejects duplicate timestamps within the selection. Check for gaps and partial days before interpreting totals. An empty resampling interval can appear as zero ET. Weekly timestamps label the week ending Sunday, which can fall after the last observation.
 
-Example:
-```
-cd C:\Users\AJ-CPU\Documents\GitHub\lysimeter-analysis\code
-```
+### What the example loads
 
-## Install Package in Editable Mode:
-> [!IMPORTANT]
-> Don't forget the period at the end of the command!
+The [four public files](../public_data) include 15-minute lysimeter readings, weather, manual events and sensor coefficients. The lysimeter record spans March 4, 2022, through January 10, 2023. The example uses May 15 through October 15, 2022, for both the analysis and crop dates. It selects 14,784 readings and produces 154 daily rows.
 
-```
-pip install -e .
+The example uses the [large lysimeter calibration](../code/lysimeter_analysis/load_cell_calibration.py) with alpha 684.694 kg per mV/V, surface area 9.181 m² and an event threshold of 0.0034 mV/V. The station settings are 38.0385° latitude and 1,274.064 m elevation. Verify the [weather units](./Future%20work.md) before interpreting these example results.
+
+## Run locally
+
+From the repository root in an activated Python environment, use Python 3.10 or later for the app.
+
+```shell
+python -m pip install -e "./code[app]"
+python -m streamlit run code/streamlit_app/lysimeter_app.py
 ```
 
-## Execute ```run_analysis.py``` Script
+For the package and command-line tool alone, install with `python -m pip install -e ./code`. The package requires Python 3.9 or later. Run `run_analysis --help` for all options.
 
-Here is the generic format for the command:
-```bash
-python scripts/run_analysis.py --data_directory <data_directory> --output_directory <output_directory> --calibration_file <calibration_file> --input_timescale <input_timescale> --frequency <aggregation_frequency> --lysimeter_type <lysimeter_type> --custom_alpha <custom_alpha> --custom_beta <custom_beta> --threshold <threshold_value>
+### Reproduce the example from the command line
 
-```
-Where:
-*Required parameters:*
-- **`--data_directory <data_directory>`**: The directory containing the data files to process.
-- **`--output_directory <output_directory>`**: The directory where the output files will be saved.
-- **`--input_timescale <input timescale>`**: The timescale to search for in the filenames 
-    - Available Options: 'Min5', 'Min15', 'Min60', 'Daily'
-    - You **must** have one of these text options in the input data file name
-*Optional parameters:*
-- **`[--calibration_file <calibration_file>]`**: The path to the calibration coefficients CSV file.
-- **`[--manual_nse_file_path <manual_nse_file_path>]`**: (Optional) Path to a CSV file containing manually identified non-standard events (NSEs). The file should have columns 'Event Type', 'Start Datetime', 'Stop Datetime', and 'Notes' with the start and end times of the NSEs in the format 'MM/DD/YYY HH:MM:SS'. Please also ensure that the 'Event Type' column contains consistent naming conventions for the NSEs. For example, the CSU lysimeters in Rocky Ford, CO, U.S.A use 'Rain', 'Drain', 'Irrigation', 'Fertilizer', 'Unknown'
-- **`[--frequency <aggregation_frequency>]`**: (Optional) The frequency to aggregate the data to.
-    - Options: 'T' (minute), 'H' (hour), 'D' (day), 'W' (week), 'M' (month), 'Q' (quarter), 'A' (year)
-    - Examples: '15T' - 15 minutes, '2H' - 2 hours, '3D' - 3 days
-- **`[--lysimeter_type <lysimeter_type>]`**: (Optional) The type of lysimeter ('SL', 'LL', or 'custom'). Use this if you want to apply the default calibration for these lysimeters.
-- **`[--custom_alpha <custom_alpha>]`**: (Optional) Custom alpha value for load cell calibration (kg/mV/V).
-- **`[--custom_beta <custom_beta>]`**: (Optional) Custom beta value for load cell calibration (surface area in m²).
-- **`[--threshold <threshold_value>]`**: (Optional) Threshold for detecting non-standard events (NSEs). Defaults to 0.0034 mV / V.
-- **`[--weather_file_path <weather file path>]`**: (Optional) Path to the weather data file for ETr calculation using ASCE PM daily method ONLY.
-- **`[--planting_date <planting_date>]`**: (Optional) Lysimeter crop planting date in the format 'MM-DD-YYYY'.
-- **`[--harvest_date <harvest_date>]`**: (Optional) Lysimeter crop harvest date in the format 'MM-DD-YYYY'.
+Run this command from the repository root. It creates the output folder if needed.
 
-> [!NOTE]
-> If you don't designate a lysimeter type, it will default to values used for the LL
-
-### Example command for script execution using run_analysis.py:
-Relative pathways can be used for easy copy/paste execution of the run_analysis.py script, and make the command more legible/understandable. Just make sure you're executing the command after ensuring that the current working directory is the root of the repository code (i.e., `lysimeter-analysis/code`).
-
-Here is an example command for running the script with the provided example data:
-```batch
-python scripts\run_analysis.py ^
-    --data_directory ..\public_data ^
-    --output_directory ..\public_output ^
-    --calibration_file ..\public_data\coefficients.csv ^
-    --manual_nse_file_path ..\public_data\manual_nse_events.csv ^
-    --input_timescale Min15 ^
-    --frequency D ^
-    --lysimeter_type LL ^
-    --custom_alpha 684.694 ^
-    --custom_beta 9.181 ^
-    --threshold 0.0034 ^
-    --weather_file_path ..\public_data\example_weather_data.dat
-    --planting_date 05-15-2022 ^
-    --harvest_date 10-15-2022 ^
-    --latitude 38.0385 ^
-    --elevation 1274.064
-```
-> [!TIP]
-> The caret (`^`) symbol is used to break the command into multiple lines for readability, else you can just simply separate inputs use a space character instead. If you are using a Unix-based system, you can remove the caret and put the entire command on one line, or use a backslash (`\`) to break the command into multiple lines instead.
-
-Copy/paste friendly version with spaces instead:
-```batch
-python scripts\run_analysis.py --data_directory ..\public_data --output_directory ..\public_output --calibration_file ..\public_data\coefficients.csv --manual_nse_file_path ..\public_data\manual_nse_events.csv --input_timescale Min15 --frequency D --lysimeter_type LL --custom_alpha 684.694 --custom_beta 9.181 --threshold 0.0034 --weather_file_path ..\public_data\example_weather_data.dat
+```shell
+run_analysis --data_directory public_data --output_directory private_test_output --input_timescale Min15 --frequency D --lysimeter_type LL --threshold 0.0034 --start_date 2022-05-15 --end_date 2022-10-15 --calibration_file public_data/coefficients.csv --manual_nse_file_path public_data/manual_nse_events.csv --weather_file_path public_data/example_weather_data.dat --planting_date 05-15-2022 --harvest_date 10-15-2022 --latitude 38.0385 --elevation 1274.064
 ```
 
-This should execute the analysis, process the data, detect non-standard events (NSEs), and save the results in the specified output directory. 
+The original `python code/scripts/run_analysis.py` command accepts the same arguments.
 
-Additionally, it will save the time series plots with NSEs highlighted as a static image **and** an interactive plotly graph in the output directory.  The interactive plotly graph will be saved as an html file in the output directory, **and is far easier to use for data exploration than the static image.**
+| Option | Meaning |
+| --- | --- |
+| `--data_directory`, `--output_directory`, `--input_timescale` | Required input folder, export folder and filename keyword. |
+| `--start_date`, `--end_date` | Optional inclusive dates in YYYY-MM-DD format. Either bound may be omitted. |
+| `--frequency` | Omit to keep original readings. Use `5min`, `15min`, `h`, `D` or `W` for an equal or longer interval. |
+| `--lysimeter_type` | `LL` (default) or `SL`. Verify the event threshold for the selected instrument. |
+| `--custom_alpha`, `--custom_beta` | Supply both to override preset load cell calibration. The separate coefficients CSV applies to auxiliary sensors. |
+| `--threshold` | Threshold for an automatic non-standard event in mV/V. Defaults to 0.0034. |
+| `--planting_date`, `--harvest_date` | Optional pair in MM-DD-YYYY format for the Kc plot. |
 
-<!--
-For the private test data on AJ's computer:
-```batch
-python scripts\run_analysis.py --data_directory ..\private_test_data --output_directory ..\private_test_output --calibration_file ..\private_test_data\coefficients.csv --manual_nse_file_path ..\private_test_data\manual_nse_events.csv --input_timescale Min15 --frequency D --lysimeter_type LL --custom_alpha 684.694 --custom_beta 9.181 --threshold 0.0034 --weather_file_path ..\private_METS_data\METS_Daily_2022.dat --planting_date 05-15-2022 --harvest_date 10-15-2022 --latitude 38.0385 --elevation 1274.064
+### Call the package in Python
+
+```python
+from lysimeter_analysis.run_analysis import run_analysis
+
+data, *plots, report = run_analysis(
+    data_directory="public_data", output_directory=None,
+    calibration_file=None, input_timescale="Min15", lysimeter_type="LL",
+    frequency="D", start_date="2022-06-01", end_date="2022-06-30",
+)
+print(report)
 ```
--->
 
-## Review Results
-After running the analysis, check the output directory for results, including visualizations and reports.
+Passing `output_directory=None` returns results in memory. A directory path also writes the CSV, report and applicable HTML plots. The report counts flagged readings per load cell. A single event can span multiple readings. Aggregated cumulative ET columns contain the last running total in each interval. Exports from version 0.9.8 summed those running totals and should be regenerated before use.
+
+To run the regression suite after installing the app dependencies, use `python -m unittest discover -s code/tests -v`.

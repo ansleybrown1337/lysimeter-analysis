@@ -1,393 +1,421 @@
-'''
-Streamlit app for lysimeter data analysis.
-Created by: A.J. Brown
-Date: 30 Aug 2024
+"""Streamlit interface for A.J. Brown's weighing lysimeter analysis."""
 
-This script is a Streamlit app that allows users to upload lysimeter data files
-and run the lysimeter data analysis tool. The app provides a user interface for
-configuring the analysis settings and running the analysis.
-
-Helpful streamlit coding notes:
-- numbers need to have same consistent data type (e.g., 'float') in 
-st.number_input
-- st.button() returns a boolean value, so you can use it to trigger events
-- st.file_uploader() returns a BytesIO object, which can be saved to a file
-- st.date_input() returns a datetime object
-- st.text_input() returns a string
-- st.selectbox() returns a string
-- st.markdown() can be used to display markdown text
-- st.title() can be used to display a title
-- st.write() can be used to display text
-- st.write() can be used to display dataframes
-- st.write() can be used to display plots
-
-'''
-import sys
-import os
-import shutil
 from datetime import date
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+
+import pandas as pd
 import streamlit as st
-import plotly.io as pio
 
+CODE = Path(__file__).resolve().parents[1]
+if str(CODE) not in sys.path:
+    sys.path.insert(0, str(CODE))
 
-# Add the 'code' directory to the Python path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from scripts.run_analysis import run_analysis  # noqa: E402
-
-# Title
-st.title("Lysimeter Data Analysis Tool")
-
-# Image
-st.image(
-    "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQoB5agBFTmO6ChuOjQQ9G9lRoplpKfg9iUgA&s",
-    caption="Colorado State University Lysimeter Project",
-    use_container_width=True,
+from lysimeter_analysis.dat_file_merger import (  # noqa: E402
+    TIMESCALES,
+    date_bounds,
+    in_window,
+    inspect_timestamps,
+    matches_timescale,
 )
+from lysimeter_analysis.run_analysis import run_analysis  # noqa: E402
+
+EXAMPLES = CODE.parent / "public_data"
+PLANTING = date(2022, 5, 15)
+HARVEST = date(2022, 10, 15)
+FREQUENCIES = {
+    "raw": "Original readings",
+    "5min": "5 minutes",
+    "15min": "15 minutes",
+    "h": "Hourly",
+    "D": "Daily",
+    "W": "Weekly",
+}
+PLOTS = [
+    ("Non-standard events", "nse"),
+    ("Actual ET", "eta"),
+    ("Cumulative ET", "cumulative_eta"),
+    ("Actual and reference ET", "eta_vs_etr"),
+    ("Crop coefficients", "kc"),
+]
 
 
-
-# Description
-txt = (
-    '''Created by A.J. Brown, '''
-    '''[Ansley.Brown@colostate.edu](mailto:Ansley.Brown@colostate.edu)\n\n'''
-    '''This app is designed to analyze weighing lysimeter data files and calculate '''
-    '''crop ET. It can also calculate reference evapotranspiration using the ASCE-PM '''
-    '''method and derive crop coefficients. The app is designed to be user-friendly '''
-    '''and easy to use.\n\n'''
-    '''To learn more, and download the open-source python module, visit the '''
-    '''[GitHub repository.](https://github.com/ansleybrown1337/'''
-    '''lysimeter-analysis)\n\n'''
-    '''A video tutorial on the tool's use can also be found '''
-    '''[here!](https://www.loom.com/share/9c793730e6914da0ae5b7aee1609f762?'''
-    '''sid=bd3c035e-41d5-4796-b7a0-f3f1f78fb9df)\n\n'''
-    '''Further help and data format documentation can be found '''
-    '''[here!](https://github.com/ansleybrown1337/lysimeter-analysis/tree/main/'''
-    '''documentation)'''
-)
-st.markdown(txt)
-
-# File uploads (outside the form so they persist)
-st.markdown("## Upload the following files to run the analysis:")
-
-uploaded_data_files = st.file_uploader(
-    "Upload Lysimeter Data Files", type=['dat'], accept_multiple_files=True
-)
-manual_nse_file = st.file_uploader(
-    "Upload Manual NSE File (Optional)", type=['csv']
-)
-weather_file = st.file_uploader(
-    "Upload Weather Data File (Optional)", type=['dat', 'csv']
-)
-calibration_file = st.file_uploader(
-    "Upload Calibration File (Optional)", type=['csv']
-)
-
-# Store uploaded files in session state
-if uploaded_data_files:
-    st.session_state['data_directory'] = uploaded_data_files
-if manual_nse_file:
-    st.session_state['manual_nse_file'] = manual_nse_file
-if weather_file:
-    st.session_state['weather_file'] = weather_file
-if calibration_file:
-    st.session_state['calibration_file'] = calibration_file
-
-# Output directory
-output_directory = '.'
-
-# Configuration settings
-st.markdown("## Lysimeter Data Configuration Settings:")
-
-input_timescale = st.selectbox(
-    "Input Timescale (i.e., keyword in input file name that needs to be present)",
-    ["Min5", "Min15", "Min60", "Daily"],
-    index=1,
-)
-
-frequency = st.selectbox(
-    "Data Aggregation Frequency (if any)",
-    [None, "5T", "15T", "H", "D", "W"],
-    index=4,
-    placeholder="T = minutes, H = hours, D = days, W = weeks",
-)
-
-lysimeter_type = st.selectbox(
-    "Lysimeter Type (if any)",
-    [None, "Small Lysimeter (SL)", "Large Lysimeter (LL)"],
-    placeholder="Select lysimeter type to use pre-determined calibration factors",
-)
-
-# Map UI labels to backend codes expected by the calibration logic
-if lysimeter_type == "Small Lysimeter (SL)":
-    lysimeter_type_code = "SL"
-elif lysimeter_type == "Large Lysimeter (LL)":
-    lysimeter_type_code = "LL"
-else:
-    lysimeter_type_code = None
-
-threshold = st.number_input(
-    "Non Standard Event (NSE) Detection Threshold (mV/V)",
-    min_value=0.0001,
-    max_value=1.0000,
-    step=0.0001,
-    value=0.0034,
-    format="%.4f"
-)
-
-# Default analysis window: March 15 – November 15 of current year
-current_year = date.today().year
-default_start = date(current_year, 3, 15)
-default_end = date(current_year, 11, 15)
-
-analysis_start_date = st.date_input(
-    "Start date for analysis window",
-    value=default_start,
-    help="Data earlier than this date will be excluded from the analysis.",
-)
-
-analysis_end_date = st.date_input(
-    "End date for analysis window",
-    value=default_end,
-    help="Data later than this date will be excluded from the analysis.",
-)
-
-analysis_window_valid = analysis_start_date <= analysis_end_date
-if not analysis_window_valid:
-    st.error("Start date must be on or before the end date.")
+def change_source():
+    st.session_state.example = not st.session_state.get("example", False)
+    st.session_state.pop("results", None)
 
 
-# Load Cell Calibration Settings (collapsible)
-with st.expander("Custom Load Cell Calibration Settings (Optional)", expanded=False):
-    st.markdown("### Calibration Factor Equation")
-    st.latex(r'''
-    \text{Calibration Factor} \left(\frac{\text{mm}}{\text{mV/V}}\right) = 
-    \alpha \left(\frac{\text{kg}}{\text{mV/V}}\right) \times 
-    \left(\frac{1 \, \text{m}^3}{1000 \, \text{kg}}\right) \times 
-    \left(\frac{1}{\beta \, \text{m}^2}\right) \times 
-    \left(\frac{1000 \, \text{mm}}{1 \, \text{m}}\right)
-    ''')
-    
-    st.markdown("### Depth of Water Equation")
-    st.latex(r'''
-    \text{DoW (mm)} = 
-    \left(\frac{\text{mV/V}}{1}\right) \times 
-    \text{Calibration Factor} \left(\frac{\text{mm}}{\text{mV/V}}\right)
-    ''')
-
-    custom_alpha = st.number_input(
-        "Custom Alpha Value for Load Cell Calibration ($\\alpha$ in kg/mV/V)",
-        min_value=1.00,
-        max_value=10000.00,
-        step=0.01,
-        value=None
+def choose_files(example):
+    st.button(
+        "Use my uploads" if example else "Use example data",
+        on_click=change_source,
+        type="secondary" if example else "primary",
     )
-    custom_beta = st.number_input(
-        "Custom Beta Value for Load Cell Calibration (Surface Area $\\beta$ in m²)",
-        min_value=0.01,
-        max_value=1000.00,
-        step=0.01,
-        value=None
-    )
+    with st.expander("Upload files for one lysimeter", expanded=not example):
+        data = st.file_uploader(
+            "Lysimeter readings (.dat)",
+            type="dat",
+            accept_multiple_files=True,
+            help="Include Min5, Min15, Min60 or Daily in each filename.",
+        )
+    with st.expander("Optional weather, events and coefficients"):
+        weather = st.file_uploader("Daily weather (optional)", type=["dat", "csv"])
+        manual = st.file_uploader("Manual non-standard events (optional)", type="csv")
+        calibration = st.file_uploader("Sensor coefficients (optional)", type="csv")
+        if example:
+            st.info("Select Use my uploads to analyze these files.")
+    if example:
+        data = [EXAMPLES / "test_lysimeter_data_Min15.dat"]
+        weather = EXAMPLES / "example_weather_data.dat"
+        manual = EXAMPLES / "manual_nse_events.csv"
+        calibration = EXAMPLES / "coefficients.csv"
+        sources = [*data, weather, manual, calibration]
+        for source in sources:
+            if not source.is_file():
+                st.error(f"Missing example file in public_data — {source.name}")
+                st.stop()
+        st.write("**2022 large lysimeter example** · Review the dates and settings below.")
+        st.caption(" · ".join(f.name for f in sources))
+        st.caption(
+            "Use these data to try the workflow. Verify the station units before "
+            "interpreting the example ETr or Kc values."
+        )
+    return data, weather, manual, calibration
 
-# ASCE-PM reference ET settings (collapsible)
-with st.expander("ASCE-PM ETref Settings (Optional)", expanded=False):
-    st.markdown(
-        '## ASCE-PM ETref Settings:',
-        help='ETref is only calculated if data is at or aggregated to a daily value'
-    )
-    latitude = st.number_input(
-        "Latitude (decimal degrees)",
-        step=0.0000,
-        value=38.0385,
-        format="%.4f"
-    )
-    elevation = st.number_input(
-        "Elevation (meters)",
-        step=0.0000,
-        value=1274.0640,
-        format="%.4f"
-    )
 
-    # Date inputs for Kc graphing
-    planting_date = st.date_input("Lysimeter Crop Planting Date (YYYY/MM/DD)")
-    harvest_date = st.date_input("Lysimeter Crop Harvest Date (YYYY/MM/DD)")
+def identity(source):
+    if isinstance(source, Path):
+        return (source.name, source.stat().st_mtime_ns)
+    if source is not None:
+        return (source.name, source.file_id)
+    return None
 
-# Run Analysis Button
-if st.button("Run Analysis"):
-    missing_files = []
 
-    # Check if data directory is missing
-    if ('data_directory' not in st.session_state or not 
-            st.session_state['data_directory']):
-        missing_files.append("Lysimeter Data Files")
-
-    if missing_files:
-        for missing_file in missing_files:
-            st.error(f"Missing required input: {missing_file}")
-    elif not analysis_window_valid:
-        st.error("Please correct the analysis date range before running the analysis.")
-    else:
-        output_directory = '.'
-        os.makedirs(output_directory, exist_ok=True)
-
-        # Define the directory path
-        data_directory_path = os.path.join(output_directory, 'data_directory')
-
-        # Clear the data directory if it already exists
-        if os.path.exists(data_directory_path):
-            try:
-                shutil.rmtree(data_directory_path)
-            except PermissionError:
-                # On Windows a file may be locked for a moment
-                # Fall back to a best effort removal and continue
-                shutil.rmtree(data_directory_path, ignore_errors=True)
-
-        # Recreate the directory
-        os.makedirs(data_directory_path, exist_ok=True)
-
-        
-        # Save the uploaded files in the clean data directory
-        for data_file in st.session_state['data_directory']:
-            with open(os.path.join(data_directory_path, data_file.name), 'wb') as f:
-                f.write(data_file.getbuffer())
-
-        calibration_file_path = None
-        if ('calibration_file' in st.session_state and 
-                st.session_state['calibration_file']):
-            calibration_file_path = os.path.join(
-                output_directory, st.session_state['calibration_file'].name
-                )
-            with open(calibration_file_path, 'wb') as f:
-                f.write(st.session_state['calibration_file'].getbuffer())
-
-        manual_nse_file_path = None
-        if ('manual_nse_file' in st.session_state and 
-                st.session_state['manual_nse_file']):
-            manual_nse_file_path = os.path.join(
-                output_directory, st.session_state['manual_nse_file'].name
-                )
-            with open(manual_nse_file_path, 'wb') as f:
-                f.write(st.session_state['manual_nse_file'].getbuffer())
-        
-        weather_file_path = None
-        if 'weather_file' in st.session_state and st.session_state['weather_file']:
-            weather_file_path = os.path.join(
-                output_directory, st.session_state['weather_file'].name
-                )
-            with open(weather_file_path, 'wb') as f:
-                f.write(st.session_state['weather_file'].getbuffer())
-
-        # Run the analysis
+def preview(source, weather=False):
+    # Cache only timestamps and only within this session.
+    cache = st.session_state.setdefault("timestamps", {})
+    key = (identity(source), weather)
+    if key not in cache:
         try:
-            eta_df, nse_fig, eta_fig, cumulative_eta_fig, etr_vs_eta_fig, \
-            kc_with_fit_fig, report_str = run_analysis(
-                data_directory=data_directory_path,
-                output_directory=output_directory,
-                calibration_file=calibration_file_path,
-                input_timescale=input_timescale,
-                manual_nse_file_path=manual_nse_file_path,
-                frequency=frequency,
-                lysimeter_type=lysimeter_type_code,
-                custom_alpha=custom_alpha if custom_alpha else None,
-                custom_beta=custom_beta if custom_beta else None,
-                threshold=threshold,
-                weather_file_path=weather_file_path,
-                planting_date=planting_date.strftime(
-                    '%m-%d-%Y') if planting_date else None,
-                harvest_date=harvest_date.strftime(
-                    '%m-%d-%Y') if harvest_date else None,
-                latitude=latitude,
-                elevation=elevation,
-                start_date=analysis_start_date.strftime("%Y-%m-%d"),
-                end_date=analysis_end_date.strftime("%Y-%m-%d"),
-            )
+            if isinstance(source, Path):
+                with source.open("rb") as stream:
+                    times = inspect_timestamps(stream, weather)
+            else:
+                times = inspect_timestamps(source, weather)
+        except (ValueError, OSError) as error:
+            st.error(f"{source.name} — {error}")
+            st.stop()
+        cache[key] = times
+    return cache[key]
 
 
-            st.success("Analysis Completed!")
-
-            # Store analysis results in session state
-            st.session_state['eta_df'] = eta_df
-            st.session_state['nse_fig'] = nse_fig
-            st.session_state['eta_fig'] = eta_fig
-            st.session_state['cumulative_eta_fig'] = cumulative_eta_fig
-            st.session_state['etr_vs_eta_fig'] = etr_vs_eta_fig
-            st.session_state['kc_with_fit_fig'] = kc_with_fit_fig
-            st.session_state['report_str'] = report_str
-
-        except Exception as e:
-            st.exception(e)
-
-
-# Check if results exist in session state and display them
-if 'eta_df' in st.session_state:
-    st.download_button(
-        label="Download Results",
-        data=st.session_state['eta_df'].to_csv().encode(),
-        file_name="processed_lysimeter_data.csv",
-        mime="text/csv"
+def select_window(files, example):
+    coverage = []
+    series = []
+    for source in files:
+        times = preview(source)
+        coverage.append(
+            {
+                "File": source.name,
+                "First reading": str(times.min()),
+                "Last reading": str(times.max()),
+                "Readings": int(times.count()),
+                "Invalid timestamps": int(times.isna().sum()),
+            }
+        )
+        series.append(times.dropna())
+    times = pd.concat(series, ignore_index=True)
+    first, last = times.min().date(), times.max().date()
+    st.subheader("Analysis dates")
+    st.write(f"**{first} through {last}** · {len(times):,} readings")
+    st.dataframe(pd.DataFrame(coverage), hide_index=True)
+    if any(row["Invalid timestamps"] for row in coverage):
+        st.warning("Rows with invalid timestamps will be excluded.")
+    st.caption(
+        "Both dates are included. To exclude winter, run each growing season separately."
+    )
+    key = tuple(map(identity, files))
+    left, right = st.columns(2)
+    start = left.date_input(
+        "Start date",
+        PLANTING if example else first,
+        min_value=first,
+        max_value=last,
+        key=f"start-{key}",
+    )
+    end = right.date_input(
+        "End date",
+        HARVEST if example else last,
+        min_value=first,
+        max_value=last,
+        key=f"end-{key}",
     )
 
+    def reset_dates():
+        st.session_state[f"start-{key}"] = first
+        st.session_state[f"end-{key}"] = last
+
+    st.button(
+        "Use full date range", on_click=reset_dates, disabled=start == first and end == last
+    )
+    if start is None or end is None:
+        st.info("Choose both analysis dates.")
+        st.stop()
+    if start > end:
+        st.error("Start date must be on or before the end date.")
+        st.stop()
+    selected = times[in_window(times, *date_bounds(start, end))]
+    if len(selected) < 2:
+        st.error("Choose dates containing at least two lysimeter readings.")
+        st.stop()
+    if selected.duplicated().any():
+        st.error("Duplicate timestamps. Check for overlapping files and use one lysimeter.")
+        st.stop()
+    st.caption(
+        f"Selected {len(selected):,} of {len(times):,} readings · "
+        f"{selected.min()} through {selected.max()}"
+    )
+    missing = (end - start).days + 1 - selected.dt.normalize().nunique()
+    if missing:
+        st.warning(
+            f"{missing:,} calendar day(s) have no readings. An empty interval can "
+            "appear as zero ET in aggregated results. Check these gaps before use."
+        )
+    return start, end
+
+
+def stage(source, folder, name=None):
+    if source is None or isinstance(source, Path):
+        return source
+    path = folder / (name or source.name)
+    path.write_bytes(source.getbuffer())
+    return path
+
+
+def analyze(files, weather, manual, calibration, settings):
+    with TemporaryDirectory(prefix="lysimeter-") as temp:
+        folder = Path(temp)
+        data_dir = folder / "readings"
+        data_dir.mkdir()
+        for source in files:
+            if isinstance(source, Path):
+                # Include only the selected example, even if public_data grows.
+                shutil.copyfile(source, data_dir / source.name)
+            else:
+                stage(source, data_dir)
+        return run_analysis(
+            data_directory=data_dir,
+            output_directory=None,
+            weather_file_path=stage(weather, folder, "weather.dat"),
+            manual_nse_file_path=stage(manual, folder, "events.csv"),
+            calibration_file=stage(calibration, folder, "coefficients.csv"),
+            **settings,
+        )
+
+
+def show_results(results, start, end):
+    frame, *figures, report = results
+    stem = f"{start}_{end}"
+    st.subheader("Results")
+    unit = "row" if len(frame) == 1 else "rows"
+    st.success(f"{len(frame):,} output {unit} for {start} through {end}")
+    if "ETr" in frame:
+        missing = frame["ETr"].isna().sum()
+        if missing:
+            st.warning(
+                f"Reference ET is missing for {missing} of {len(frame)} days. "
+                "Check the daily weather file before using crop coefficients."
+            )
+        if figures[-1] is None and missing < len(frame):
+            st.info(
+                "The crop dates fall outside the analysis period. No Kc plot is available."
+            )
+    left, right = st.columns(2)
+    left.download_button(
+        "Download results (CSV)",
+        frame.to_csv(index=False),
+        f"lysimeter_{stem}.csv",
+        "text/csv",
+    )
+    right.download_button("Download report", report, f"report_{stem}.txt", "text/plain")
+    with st.expander("Run details"):
+        st.text(report)
+    # Render and serialize just the plot the user is viewing.
+    plots = {
+        title: (name, fig) for (title, name), fig in zip(PLOTS, figures) if fig is not None
+    }
+    title = st.selectbox("Plot", list(plots))
+    name, fig = plots[title]
+    st.plotly_chart(fig, width="stretch")
     st.download_button(
-        label="Download Analysis Report",
-        data=st.session_state['report_str'].encode(),
-        file_name="lysimeter_analysis_report.txt",
-        mime="text/plain"
+        f"Download {title} plot (HTML)", fig.to_html(), f"{name}_{stem}.html", "text/html"
     )
 
-    if st.session_state['nse_fig']:
-        st.plotly_chart(st.session_state['nse_fig'], use_container_width=True)
-        nse_fig_html = pio.to_html(st.session_state['nse_fig'], full_html=False)
-        st.download_button(
-            label="Download NSE Plot (HTML)",
-            data=nse_fig_html.encode(),
-            file_name="nse_plot.html",
-            mime="text/html"
-        )
 
-    if st.session_state['eta_fig']:
-        st.plotly_chart(st.session_state['eta_fig'], use_container_width=True)
-        eta_fig_html = pio.to_html(st.session_state['eta_fig'], full_html=False)
-        st.download_button(
-            label="Download ETa Plot (HTML)",
-            data=eta_fig_html.encode(),
-            file_name="eta_plot.html",
-            mime="text/html"
-        )
+def main():
+    st.set_page_config(page_title="Lysimeter analysis", layout="centered")
+    st.title("Lysimeter analysis")
+    st.write(
+        "Estimate actual evapotranspiration (ETa) from load cell readings. "
+        "Add daily weather to calculate reference ET (ETr) and crop coefficients (Kc)."
+    )
+    st.caption(
+        "Beta · [A.J. Brown](mailto:Ansley.Brown@colostate.edu) · "
+        "[File formats](https://github.com/ansleybrown1337/lysimeter-analysis/tree/main/documentation) · "
+        "[Tutorial](https://www.loom.com/share/9c793730e6914da0ae5b7aee1609f762) · "
+        "[Source](https://github.com/ansleybrown1337/lysimeter-analysis)"
+    )
+    example = st.session_state.get("example", False)
+    files, weather, manual, calibration = choose_files(example)
+    active = {identity(f) for f in [*files, weather]}
+    cache = st.session_state.setdefault("timestamps", {})
+    for key in list(cache):
+        if key[0] not in active:
+            del cache[key]
+    if not files:
+        st.session_state.pop("results", None)
+        return
 
-    if st.session_state['cumulative_eta_fig']:
-        st.plotly_chart(
-            st.session_state['cumulative_eta_fig'], use_container_width=True
-            )
-        cumulative_eta_fig_html = pio.to_html(
-            st.session_state['cumulative_eta_fig'], full_html=False
-            )
-        st.download_button(
-            label="Download Cumulative ETa Plot (HTML)",
-            data=cumulative_eta_fig_html.encode(),
-            file_name="cumulative_eta_plot.html",
-            mime="text/html"
-        )
+    scales = [s for s in TIMESCALES if any(matches_timescale(f.name, s) for f in files)]
+    if not scales:
+        st.error("Include Min5, Min15, Min60 or Daily in the lysimeter filenames.")
+        return
+    scale = st.selectbox("Input timescale", scales, disabled=len(scales) == 1)
+    ignored = [f.name for f in files if not matches_timescale(f.name, scale)]
+    if ignored:
+        st.warning("Files excluded by this timescale — " + ", ".join(ignored))
+    files = [f for f in files if matches_timescale(f.name, scale)]
+    names = [f.name.lower() for f in files]
+    if len(names) != len(set(names)) or any(
+        "/" in name or "\\" in name or ":" in name for name in names
+    ):
+        st.error("Use unique filenames without directory paths.")
+        return
+    start, end = select_window(files, example)
 
-    if st.session_state['etr_vs_eta_fig']:
-        st.plotly_chart(st.session_state['etr_vs_eta_fig'], use_container_width=True)
-        etr_vs_eta_fig_html = pio.to_html(
-            st.session_state['etr_vs_eta_fig'], full_html=False
-            )
-        st.download_button(
-            label="Download ETa vs ETr Plot (HTML)",
-            data=etr_vs_eta_fig_html.encode(),
-            file_name="eta_vs_etr_plot.html",
-            mime="text/html"
+    st.subheader("Analysis settings")
+    left, right = st.columns(2)
+    periods = {"Min5": "5min", "Min15": "15min", "Min60": "h", "Daily": "D"}
+    intervals = list(FREQUENCIES)
+    options = ["raw"] + intervals[intervals.index(periods[scale]) :]
+    frequency = left.selectbox(
+        "Output interval",
+        options,
+        index=options.index("D"),
+        format_func=FREQUENCIES.get,
+        key=f"frequency-{example}-{scale}",
+    )
+    if frequency == "raw":
+        frequency = None
+    lysimeter = right.selectbox(
+        "Load cell calibration",
+        ["LL", "SL", "Custom"],
+        format_func={"LL": "Large (LL)", "SL": "Small (SL)", "Custom": "Custom"}.get,
+        key=f"cell-{example}",
+    )
+    alpha = beta = None
+    if lysimeter == "Custom":
+        left, right = st.columns(2)
+        alpha = left.number_input("Alpha (kg per mV/V)", 1.0, 10000.0, value=None)
+        beta = right.number_input("Surface area (m²)", 0.01, 1000.0, value=None)
+        st.latex(
+            r"\text{Calibration factor} = \alpha / \beta \quad [\mathrm{mm}/(\mathrm{mV/V})]"
         )
+    if lysimeter == "SL":
+        st.caption(
+            "Check the threshold for the small lysimeter before running. "
+            "The large lysimeter default is 0.0034 mV/V."
+        )
+    threshold = st.number_input(
+        "Non-standard event threshold (mV/V)",
+        0.0001,
+        1.0,
+        value=0.0034,
+        step=0.0001,
+        format="%.4f",
+        key=f"threshold-{example}",
+        help="Verify this threshold for your instrument and sampling interval.",
+    )
+    settings = dict(
+        input_timescale=scale,
+        frequency=frequency,
+        lysimeter_type=lysimeter,
+        custom_alpha=alpha,
+        custom_beta=beta,
+        threshold=threshold,
+        start_date=start,
+        end_date=end,
+    )
+    if weather is not None and frequency != "D":
+        st.info("Select daily output to include weather, ETr and Kc.")
+        weather = None
+    if weather is not None:
+        daily = preview(weather, weather=True) - pd.Timedelta(days=1)
+        st.caption(
+            f"Weather covers {daily.min().date()} through {daily.max().date()} "
+            "after assigning midnight readings to the previous day."
+        )
+        if daily.isna().any():
+            st.warning(f"Excluded {daily.isna().sum()} unreadable weather timestamp(s).")
+        if not in_window(daily, *date_bounds(start, end)).any():
+            st.warning(
+                "Weather falls outside the selected dates. Only ETa will be available."
+            )
+        with st.expander("Weather station and crop dates", expanded=not example):
+            left, right = st.columns(2)
+            settings["latitude"] = left.number_input(
+                "Latitude (degrees)",
+                -90.0,
+                90.0,
+                38.0385,
+                0.0001,
+                format="%.4f",
+                key=f"lat-{example}",
+            )
+            settings["elevation"] = right.number_input(
+                "Elevation (m)",
+                value=1274.064,
+                step=1.0,
+                format="%.3f",
+                key=f"elev-{example}",
+            )
+            planting = left.date_input(
+                "Planting date", PLANTING if example else None, key=f"plant-{example}"
+            )
+            harvest = right.date_input(
+                "Harvest date", HARVEST if example else None, key=f"harvest-{example}"
+            )
+            st.caption(
+                "Crop dates restrict the Kc plot only. Leave both blank to use all selected "
+                "dates. A quadratic fit requires at least three finite values."
+            )
+            if (planting is None) != (harvest is None) or (planting and planting > harvest):
+                st.error("Enter both crop dates in chronological order, or clear both.")
+                st.stop()
+            settings.update(planting_date=planting, harvest_date=harvest)
 
-    if st.session_state['kc_with_fit_fig']:
-        st.plotly_chart(st.session_state['kc_with_fit_fig'], use_container_width=True)
-        kc_with_fit_fig_html = pio.to_html(
-            st.session_state['kc_with_fit_fig'], full_html=False
+    if lysimeter == "Custom" and (alpha is None or beta is None):
+        st.info("Enter both custom calibration values to continue.")
+        return
+    signature = (tuple(map(identity, [*files, weather, manual, calibration])), settings)
+    if st.session_state.get("run_inputs") != signature:
+        st.session_state.pop("results", None)
+    if st.button("Run analysis", type="primary"):
+        st.session_state.pop("results", None)
+        try:
+            with st.spinner("Calculating evapotranspiration…"):
+                results = analyze(files, weather, manual, calibration, settings)
+            st.session_state.results = results
+            st.session_state.run_inputs = signature
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            st.error(
+                f"Could not complete the analysis. Check the input files and settings. {error}"
             )
-        st.download_button(
-            label="Download Kc with Fit Plot (HTML)",
-            data=kc_with_fit_fig_html.encode(),
-            file_name="kc_with_fit_plot.html",
-            mime="text/html"
-        )
+    if "results" in st.session_state:
+        show_results(st.session_state.results, start, end)
+
+
+if __name__ == "__main__":
+    main()

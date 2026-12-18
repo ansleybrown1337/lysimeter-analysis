@@ -1,9 +1,10 @@
 import os
+from . import __version__
 from datetime import datetime
 
 class ReportGenerator:
     def __init__(self):
-        self.report_lines = []
+        self.report_lines = [f"Lysimeter Analysis {__version__}", ""]
         self.start_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.report_compiled = False  # Flag to track if the report has been compiled
 
@@ -17,7 +18,7 @@ class ReportGenerator:
         self.report_lines.append("## NSE Summary:")
         self.report_lines.append(f"Threshold for NSE Detection: {threshold} mV/V")
         for column, count in nse_summary.items():
-            self.report_lines.append(f"Load Cell Name: {column}:\nNSE count: {count}")
+            self.report_lines.append(f"Load Cell Name: {column}:\nFlagged readings: {count}")
         self.report_lines.append("")  # Add a blank line for spacing
 
     def add_calibration_info(self, lysimeter_type, calibration_factor, alpha, beta):
@@ -60,32 +61,40 @@ class ReportGenerator:
         """
         self.report_lines.append("## Timescale Information:")
         self.report_lines.append(f"Input Data Timescale: {input_timescale}")
-        self.report_lines.append(f"Output Data Timescale: {output_timescale}")
+        self.report_lines.append(f"Output Data Timescale: {output_timescale or 'Original readings'}")
         self.report_lines.append("")  # Add a blank line for spacing
 
-    def add_ETa_Kc_info(self, planting_date, harvest_date):
-        """
-        Adds ETa and Kc information to the report.
+    def add_window(self, times, start, end, invalid):
+        self.report_lines.extend([
+            "## Analysis window",
+            f"Requested dates (inclusive): {start or 'first available'} through "
+            f"{end or 'last available'}",
+            f"First reading: {times.min()}",
+            f"Last reading: {times.max()}",
+            f"Readings retained: {len(times):,}",
+            f"Unreadable timestamps in matching files: {invalid:,}",
+            "",
+        ])
 
-        Args:
-            planting_date (str): The planting date in 'YYYY-MM-DD' format.
-            harvest_date (str): The harvest date in 'YYYY-MM-DD' format.
-        """
-        self.report_lines.append("## ETa and Kc Information:")
-        self.report_lines.append(f"Planting Date: {planting_date}")
-        self.report_lines.append(f"Harvest Date: {harvest_date}")
-        self.report_lines.append("Assumptions:")
-        self.report_lines.append("Kc values are based on FAO-56 guidelines.")
-        self.report_lines.append("Kc = ETc / ETr")
-        self.report_lines.append(
-            "ETa values are calculated using the ASCE Penman-Monteith method via "
-            "pyfao56 and provided weather station data."
-        )
-        self.report_lines.append(
-            "Lysimeter crop conditions are assumed to be non-limiting "
-            "(i.e., no plant stress)"
-        )
-        self.report_lines.append("")  # Add a blank line for spacing
+    def add_ETa_Kc_info(self, planting_date, harvest_date, etr=None, latitude=None, elevation=None):
+        self.report_lines.extend([
+            "## Evapotranspiration and crop coefficients",
+            "ETa is derived from changes in lysimeter load cell readings.",
+        ])
+        if etr is None:
+            self.report_lines.append("Reference ET and crop coefficients were skipped.")
+        else:
+            self.report_lines.extend([
+                "ETr uses the ASCE tall reference calculation in pyfao56.",
+                f"Weather station latitude (degrees): {latitude}",
+                f"Weather station elevation (m): {elevation}",
+                f"Daily rows with ETr: {etr.notna().sum()} of {len(etr)}",
+                "Kc = ETa / ETr. Interpretation as a standard crop coefficient "
+                "assumes non-limiting crop conditions.",
+                f"Planting date for Kc plot: {planting_date or 'unspecified'}",
+                f"Harvest date for Kc plot: {harvest_date or 'unspecified'}",
+            ])
+        self.report_lines.append("")
 
     def merge_report(self):
         """
@@ -128,7 +137,7 @@ class ReportGenerator:
         report_str = self.merge_report()
 
         # Write the report to a file
-        with open(output_filename, 'w') as f:
+        with open(output_filename, 'w', encoding='utf-8') as f:
             f.write(report_str)
 
         print(f"Run report exported to {output_filename}")

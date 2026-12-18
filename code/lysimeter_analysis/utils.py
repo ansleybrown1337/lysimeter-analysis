@@ -126,6 +126,8 @@ def convert_to_minutes(time_string):
         int: The equivalent time in minutes.
     """
     time_units = {
+        'min': 1,
+        'h': 60,
         'T': 1,         # Minutes
         'H': 60,        # Hours
         'D': 1440,      # Days
@@ -148,8 +150,8 @@ def aggregate_data(df, frequency, timestamp_col='TIMESTAMP', input_timescale=Non
     """
     Aggregates the DataFrame into a specified time frequency by averaging numeric 
     values, except for columns with '_ETa', '_deltaMM', or '_deltaMVV', which are 
-    summed. NSE flags are carried forward, and unique event types are combined into a 
-    single string.
+    summed. Running totals use the last value per interval. NSE flags are
+    carried forward and unique event types are combined into a single string.
 
     Args:
         df (pd.DataFrame): The DataFrame to be aggregated.
@@ -173,7 +175,7 @@ def aggregate_data(df, frequency, timestamp_col='TIMESTAMP', input_timescale=Non
     }
 
     # Detect the actual frequency of the input data
-    detected_timescale = pd.infer_freq(df[timestamp_col])
+    detected_timescale = pd.infer_freq(df[timestamp_col]) if len(df) >= 3 else None
     print(f"Inferred input data frequency: {detected_timescale}")
 
     # fall back timsescale when none detected
@@ -214,7 +216,10 @@ def aggregate_data(df, frequency, timestamp_col='TIMESTAMP', input_timescale=Non
     # Define aggregation rules
     agg_dict = {}
     for col in df.columns:
-        if '_NSE' in col and df[col].dtype != 'object':
+        if '_Cumulative_ETa' in col:
+            # These columns already contain running totals at the input interval.
+            agg_dict[col] = 'last'
+        elif col.endswith('_NSE'):
             # Use 'max' to carry forward the NSE flag if any exists in NSE period
             agg_dict[col] = 'max'
         elif '_NSE_Type' in col:
@@ -232,6 +237,8 @@ def aggregate_data(df, frequency, timestamp_col='TIMESTAMP', input_timescale=Non
             agg_dict[col] = 'first'
 
     # Resample the dataframe based on the frequency and aggregation rules
+    if frequency.endswith(("T", "H")) and (len(frequency) == 1 or frequency[:-1].isdigit()):
+        frequency = frequency[:-1] + {"T": "min", "H": "h"}[frequency[-1]]
     df_resampled = df.resample(frequency).agg(agg_dict).reset_index()
 
     return df_resampled

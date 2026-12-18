@@ -1,47 +1,28 @@
-(C:\ProgramData\Miniconda3) C:\Users\AJ-CPU\Documents\GitHub\lysimeter-analysis>TREE /F
-Folder PATH listing for volume Windows
-Volume serial number is FA1B-9C99
-C:.
-│   .gitattributes
-│   .gitignore
-│   AUTHORS.md
-│   CODE_OF_CONDUCT.md
-│   CONTRIBUTING.md
-│   LICENSE.md
-│   README.md
-│
-├───.devcontainer
-│       devcontainer.json
-│
-├───.github
-│   └───workflows
-│           python-publish.yml
-│
-├───code
-│   │   setup.py
-│   │
-│   ├───lysimeter_analysis
-│   │       dat_file_merger.py
-│   │       load_cell_calibration.py
-│   │       non_standard_events.py
-│   │       report_generator.py
-│   │       utils.py
-│   │       water_balance.py
-│   │       weather.py
-│   │       __init__.py
-│   │
-│   ├───scripts
-│   │       run_analysis.py
-│   │
-│   └───streamlit_app
-│           lysimeter_app.py
-│           requirements.txt
-│
-├───documentation
-│       How to run.md
-│       Load Cell Calibration.pdf
-│       package_structure.txt
-│       Semantic Versioning.md
-│
-└───figs
-        lysimeter.PNG
+Main components of lysimeter-analysis
+
+code/
+  setup.py                          Package metadata and run_analysis command
+  lysimeter_analysis/
+    __init__.py                     Version and public classes
+    run_analysis.py                 Analysis pipeline and command-line interface
+    dat_file_merger.py              File inspection, date filtering and sensor calibration
+    load_cell_calibration.py        Preset and custom load cell calibration
+    non_standard_events.py          Manual and automatic event flags
+    water_balance.py                Actual and cumulative ET
+    weather.py                      Reference ET and crop coefficients
+    utils.py                        Aggregation and CSV export
+    report_generator.py             Run report
+  scripts/run_analysis.py           Original command path for existing workflows
+  streamlit_app/
+    lysimeter_app.py                Web interface
+    requirements.txt                App deployment dependencies
+  tests/
+    test_analysis.py                Data processing regression tests
+    test_app.py                     Upload and example workflow tests
+
+documentation/
+  How to run.md                     Installation, input and output guide
+  Future work.md                    Validation and software priorities
+public_data/                        Four example inputs
+public_output/                      Historical example outputs
+figs/                               Project illustrations

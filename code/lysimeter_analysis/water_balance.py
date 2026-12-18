@@ -23,6 +23,7 @@ cell-derived ETa rate.
 5. Use the ETa rates to calculate the water balance for the selected lysimeter.
 '''
 
+import numpy as np
 import pandas as pd
 import os
 from datetime import datetime
@@ -125,8 +126,7 @@ class WaterBalance:
                 )
                 
                 # Fill any remaining NaNs after interpolation
-                self.df[eta_column].fillna(method='ffill', inplace=True)
-                self.df[eta_column].fillna(method='bfill', inplace=True)
+                self.df[eta_column] = self.df[eta_column].ffill().bfill()
 
                 if (self.df[eta_column] == self.df[delta_weight_column]).all():
                     print("Warning: Interpolation did not change any values.")
@@ -149,7 +149,7 @@ class WaterBalance:
         eta_values = self.df[eta_column_raw].copy()
 
         # Calculate percentage difference between consecutive values
-        percentage_diff = eta_values.pct_change() * 100
+        percentage_diff = eta_values.ffill().pct_change(fill_method=None) * 100
 
         # Identify noisy values where the percentage difference exceeds the threshold
         noisy_mask_percent_diff = percentage_diff.abs() > threshold_percent
@@ -186,39 +186,23 @@ class WaterBalance:
 
         # Interpolate noisy, negative, and NSE values
         eta_column = eta_column_raw.replace("_ETa_Raw", "_ETa")
-        self.df[eta_column] = eta_values.copy()
+        # The original loop filled the same interval once per flagged reading.
+        # Locate its bounding samples once. Keep unbounded runs and intervals
+        # containing only unflagged zeros unchanged, as in the original method.
+        values = eta_values.to_numpy(copy=True)
+        noisy = noisy_mask.to_numpy()
+        anchors = np.flatnonzero(~(noisy | (values <= 0)))
+        flagged = np.cumsum(noisy)[anchors]
+        for i in np.flatnonzero(np.diff(flagged)):
+            left, right = anchors[i:i + 2]
+            slope = (values[right] - values[left]) / (right - left)
+            values[left + 1:right] = values[left] + slope * np.arange(1, right - left)
 
-        for i in range(len(self.df)):
-            if noisy_mask.iloc[i]:
-                start_idx = i - 1
-                while start_idx >= 0 and (
-                    noisy_mask.iloc[start_idx] or eta_values.iloc[start_idx] <= 0
-                ):
-                    start_idx -= 1
-
-                end_idx = i + 1
-                while end_idx < len(self.df) and (
-                    noisy_mask.iloc[end_idx] or eta_values.iloc[end_idx] <= 0
-                ):
-                    end_idx += 1
-
-                if start_idx >= 0 and end_idx < len(self.df):
-                    start_val = eta_values.iloc[start_idx]
-                    end_val = eta_values.iloc[end_idx]
-                    span = end_idx - start_idx
-                    for idx in range(start_idx + 1, end_idx):
-                        self.df.loc[idx, eta_column] = (
-                            start_val + (
-                            (end_val - start_val) / span
-                            ) * (idx - start_idx)
-                        )
-
-        self.df[eta_column].fillna(method='ffill', inplace=True)
-        self.df[eta_column].fillna(method='bfill', inplace=True)
+        self.df[eta_column] = pd.Series(values, index=self.df.index).ffill().bfill()
 
         num_noisy_values = noisy_mask.sum()
         if num_noisy_values > 0:
-            print(f"Interpolated {num_noisy_values} noisy or NSE ETa values.")
+            print(f"Flagged {num_noisy_values} noisy or NSE ETa values.")
         else:
             print(f"No noisy or NSE values detected in {eta_column}.")
 

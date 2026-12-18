@@ -1,15 +1,19 @@
 # lysimeter-analysis
 > [!WARNING]
-> This python module is currently in undergoing **BETA testing**, and is not ready for full-release until further validation studies are conducted. Please report any issues to the author and community using the discussion board.
+> This Python package is in **beta testing**. Further validation is planned. Please report any issues to the author and community using the discussion board.
 
 A Python module that processes and analyzes weighing lysimeter data for quantifying crop water use (i.e., evapotranspiration).
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
 
+[Run the app or Python package](./documentation/How%20to%20run.md) · [Future work and validation](./documentation/Future%20work.md)
+
+For a first run, choose **Use example data**, review the May 15–October 15, 2022 selection and choose **Run analysis**. For your own files, review the detected timestamps and choose an inclusive date range before processing. Run separate growing seasons individually to exclude winter.
+
  Created by:<br/>
  A.J. Brown<br/>
  Agricultural Data Scientist<br/>
- Colorado State Univeristy<br/>
+ Colorado State University<br/>
  Ansley.Brown@colostate.edu <br/>
  5 April 2024
 
@@ -69,12 +73,14 @@ By reducing the complexity and time required for data analysis, this automated p
 > This module was created originally to serve the [Arkansas Valley Lysimeter Project](https://webdoc.agsci.colostate.edu/aes/AES/RCConf/2016/Andales2016CAESLysimeter&WISE.pdf), located at the Colorado State University (CSU) Arkansas Valley Research Center (AVRC). For more information, review [Andales *et al.* (2018)](https://www.researchgate.net/publication/324736388_Design_and_Construction_of_a_Precision_Weighing_Lysimeter_in_Southeast_Colorado).
 
 ## Installation
-To use the module, ensure you have Python 3.6 or higher installed. Then, clone the repository and install the module.
+Use Python 3.10 or later for the app. To install the local checkout and start Streamlit, run the following commands.
 ```bash
 git clone https://github.com/ansleybrown1337/lysimeter-analysis.git
-
+cd lysimeter-analysis
+python -m pip install -e "./code[app]"
+python -m streamlit run code/streamlit_app/lysimeter_app.py
 ```
-Then follow the instructions on the ["How-To" guide](/documentation/How%20to%20run.md) to install the required packages and run the analysis.
+See the [run guide](./documentation/How%20to%20run.md) for the package-only installation and command-line examples.
 
 > [!NOTE]
 > After the authors complete the beta testing phase, the module will be available for installation via PyPI (i.e., `pip`) instead of forking this repository and using the local installation method described in the how-to guide.
@@ -84,7 +90,7 @@ See the detailed ["How-To" guide](/documentation/How%20to%20run.md) created for 
 
 Alternatively, if you are not interested in coding yourself, you can find an online application here: [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
 
-This streamlit application allows you to upload your data and run the analysis without writing any code. It is a user-friendly interface that guides you through the process of analyzing lysimeter data, using the [run_analysis.py](./code/scripts/run_analysis.py) script created in this repository as the backend.
+This streamlit application allows you to upload your data and run the analysis without writing any code. It is a user-friendly interface that guides you through the process of analyzing lysimeter data, using the [analysis module](./code/lysimeter_analysis/run_analysis.py).
 
 ## Code Core Functionalities
 1. Data Processing (`dat_file_merger.py`): Merges .dat files containing raw lysimeter (and sometimes weather) data.

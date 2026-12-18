@@ -1,5 +1,6 @@
 # lysimeter_analysis/weather.py
 
+from .dat_file_merger import date_bounds, in_window, parse_timestamps
 import pandas as pd
 import numpy as np
 import os
@@ -28,9 +29,8 @@ class WeatherETR:
         self.latitude = latitude
         self.df = None
         self.output_directory = None
-        # Initialize planting and harvest dates as datetime objects for the current year
-        self.planting_date = self.set_planting_date(planting_date)
-        self.harvest_date = self.set_harvest_date(harvest_date)
+        self.planting_date = planting_date
+        self.harvest_date = harvest_date
 
     def set_elevation(self, elevation):
         """
@@ -68,19 +68,17 @@ class WeatherETR:
         Args:
             file_path (str): Path to the CSV file containing weather data.
         """
-        try:
-            self.df = pd.read_csv(
-                file_path,
-                skiprows=[0, 2, 3],  # Skipping unnecessary header rows
-                parse_dates=['TIMESTAMP'],
-                dayfirst=False,  # Adjust based on your date format
-                na_values=['NAN', 'nan', 'NaN', ' ']
-            )
-            print(f"Data successfully loaded from {file_path}")
-        except Exception as e:
-            print(f"Error loading data: {e}")
+        self.df = pd.read_csv(file_path, skiprows=[0, 2, 3],
+                              na_values=['NAN', 'nan', 'NaN', ' '])
+        required = {"TIMESTAMP", "AirTemp_Max", "AirTemp_Min", "AirTemp_Avg",
+                    "RH_Max", "RH_Min", "RH_Avg", "SrMJ_Tot", "Vap_Press_Avg",
+                    "WS_2m_Avg"}
+        missing = required.difference(self.df.columns)
+        if missing:
+            raise ValueError("Weather file is missing " + ", ".join(sorted(missing)))
+        self.df["TIMESTAMP"] = parse_timestamps(self.df["TIMESTAMP"])
 
-    def preprocess_data(self):
+    def preprocess_data(self, start_date=None, end_date=None):
         """
         Preprocesses the DataFrame by handling missing values and calculating necessary 
         parameters.
@@ -107,6 +105,11 @@ class WeatherETR:
         # e.g. 2021-06-01 00:00:00 should be 2021-05-31 00:00:00
         self.df['TIMESTAMP'] = self.df['TIMESTAMP'] - pd.Timedelta(days=1)
         
+        keep = in_window(self.df["TIMESTAMP"], *date_bounds(start_date, end_date))
+        self.df = self.df.loc[keep].sort_values("TIMESTAMP").copy()
+        if self.df["TIMESTAMP"].duplicated().any():
+            raise ValueError("Duplicate weather timestamps. Supply one record per day.")
+
         # Calculate Day of Year
         self.df['DOY'] = self.df['TIMESTAMP'].dt.dayofyear
 
@@ -268,7 +271,7 @@ class WeatherETR:
         )
         
         if not self.output_directory:
-            raise ValueError("Output directory must be set before plotting.")
+            return fig
         
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_filename_html = os.path.join(self.output_directory, 
@@ -304,11 +307,14 @@ class WeatherETR:
 
         # Filter the DataFrame for the period between planting and harvest, if defined
         if self.planting_date and self.harvest_date:
-            df_filtered = self.df[(self.df['TIMESTAMP'] >= self.planting_date) & 
-                                  (self.df['TIMESTAMP'] <= self.harvest_date)]
+            df_filtered = self.df[(self.df['TIMESTAMP'] >= pd.Timestamp(self.planting_date)) &
+                                  (self.df['TIMESTAMP'] <= pd.Timestamp(self.harvest_date))]
         else:
             df_filtered = self.df
         
+        if df_filtered.empty:
+            return None
+
         # Plot each Kc column
         for kc_col in kc_columns:
             if kc_col in df_filtered.columns:
@@ -318,26 +324,29 @@ class WeatherETR:
                 ))
                 
                 # Fit a 2nd order polynomial
-                x_vals = np.arange(len(df_filtered[kc_col].dropna()))
-                y_vals = df_filtered[kc_col].dropna().values
+                valid = df_filtered.loc[np.isfinite(df_filtered[kc_col])]
+                if len(valid) < 3:
+                    continue
+                x_vals = np.arange(len(valid))
+                y_vals = valid[kc_col].values
                 poly_fit = np.polyfit(x_vals, y_vals, 2)
                 poly_vals = np.polyval(poly_fit, x_vals)
                 
                 # Plot the polynomial fit line
                 fig.add_trace(go.Scatter(
-                    x=df_filtered['TIMESTAMP'].iloc[:len(poly_vals)], y=poly_vals, 
+                    x=valid['TIMESTAMP'], y=poly_vals,
                     mode='lines', name=f'{kc_col} Fit'
                 ))
         
         fig.update_layout(
-            title='Time Series of Kc with 2nd Order Polynomial Fit',
+            title='Crop coefficients (quadratic fit when available)',
             xaxis_title='Date',
             yaxis_title='Crop Coefficient (Kc)',
             template='plotly_white'
         )
         
         if not self.output_directory:
-            raise ValueError("Output directory must be set before plotting.")
+            return fig
         
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         output_filename_html = os.path.join(self.output_directory, 

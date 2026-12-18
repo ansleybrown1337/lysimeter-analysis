@@ -48,21 +48,15 @@ class NonStandardEvents:
         Args:
             file_path (str): Path to the CSV file.
         """
-        try:
-            self.manual_nse_df = pd.read_csv(
-                file_path, parse_dates=['Start Datetime', 'Stop Datetime'])
-            print(f"Manual NSE data successfully loaded from {file_path}")
-            # Coerce columns to correct data types
-            self.manual_nse_df['Event Type'] = self.manual_nse_df['Event Type'].astype(
-                str
-                )
-            self.manual_nse_df['Start Datetime'] = pd.to_datetime(
-                self.manual_nse_df['Start Datetime'])
-            self.manual_nse_df['Stop Datetime'] = pd.to_datetime(
-                self.manual_nse_df['Stop Datetime'])
-            self.manual_nse_df['Notes'] = self.manual_nse_df['Notes'].astype(str)
-        except Exception as e:
-            print(f"Error loading manual NSE data: {e}")
+        events = pd.read_csv(file_path)
+        for col in ("Event Type", "Start Datetime", "Stop Datetime"):
+            if col not in events or events[col].isna().any():
+                raise ValueError(f"Manual event file needs a nonempty '{col}' column.")
+        for col in ("Start Datetime", "Stop Datetime"):
+            events[col] = pd.to_datetime(events[col], format="mixed")
+        if (events["Start Datetime"] > events["Stop Datetime"]).any():
+            raise ValueError("A manual event ends before it starts.")
+        self.manual_nse_df = events
 
     def _select_columns(self):
         """Selects columns for NSE detection based on the possible columns provided."""
@@ -90,38 +84,23 @@ class NonStandardEvents:
         """
         self._select_columns()  # Ensure columns are selected before detecting NSEs
         
-        for column in self.columns:
-            # Calculate the rate of change for auto-detection
-            self.df[f'{column}_deltaMVV'] = self.df[column].diff()
-            # Initialize the NSE detection columns
-            self.df[f'{column}_NSE'] = 0
-            self.df[f'{column}_NSE_Type'] = None
+        # All cells share the manual event intervals. Label each interval once.
+        labels = pd.Series(None, index=self.df.index, dtype=object)
+        if self.manual_nse_df is not None:
+            times = self.df["TIMESTAMP"]
+            events = self.manual_nse_df
+            events = events[(events["Stop Datetime"] >= times.min()) &
+                            (events["Start Datetime"] <= times.max())]
+            for _, event in events.iterrows():
+                mask = times.between(event["Start Datetime"], event["Stop Datetime"])
+                name = str(event["Event Type"])
+                old = labels[mask]
+                labels.loc[mask] = (old + ", " + name).fillna(name)
 
-            # Incorporate manually defined NSEs first
-            if self.manual_nse_df is not None:
-                for _, row in self.manual_nse_df.iterrows():
-                    start = row['Start Datetime']
-                    stop = row['Stop Datetime']
-                    event_type = row['Event Type']
-                    # Flag the NSEs within the manually defined range
-                    manual_nse_mask = (
-                        self.df['TIMESTAMP'] >= start
-                        ) & (
-                        self.df['TIMESTAMP'] <= stop
-                        )
-                    
-                    # Update NSE flag and type
-                    self.df.loc[manual_nse_mask, f'{column}_NSE'] = 1
-                    self.df.loc[
-                        manual_nse_mask & (self.df[f'{column}_NSE_Type'].isna()), 
-                        f'{column}_NSE_Type'
-                    ] = event_type
-                    
-                    # If already flagged, append the manual event type to existing type
-                    self.df.loc[
-                        manual_nse_mask & (~self.df[f'{column}_NSE_Type'].isna()), 
-                        f'{column}_NSE_Type'
-                    ] += f', {event_type}'
+        for column in self.columns:
+            self.df[f'{column}_deltaMVV'] = self.df[column].diff()
+            self.df[f'{column}_NSE'] = labels.notna().astype(int)
+            self.df[f'{column}_NSE_Type'] = labels.copy()
 
             # Now apply auto-detection, but only where no manual NSE is already flagged
             auto_detect_mask = (
