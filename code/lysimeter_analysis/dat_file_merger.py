@@ -16,13 +16,79 @@ Description: This script loads all ".dat" files in the specified data directory 
              directory.
 '''
 
+import csv
 import os
+import numpy as np
 import pandas as pd
 from colorama import Fore, Style, init
 from datetime import datetime
 
 # Initialize colorama for Windows (allows colored print statements)
 init()
+
+LOAD_CELLS = ("SM50_1_Avg", "SM50_2_Avg", "SM25_1_Avg", "SM25_2_Avg")
+TIMESCALES = ("Min5", "Min15", "Min60", "Daily")
+
+
+def matches_timescale(name, timescale):
+    return name.lower().endswith(".dat") and timescale.lower() in name.lower()
+
+
+def read_header(source):
+    """Read just the four TOA5 header records from a binary stream."""
+    rows = csv.reader(source.readline().decode("utf-8-sig") for _ in range(4))
+    _, header, units, designations = rows
+    if not header or header[0] != "TIMESTAMP" or len(header) != len(units):
+        raise ValueError("Expected four header rows with TIMESTAMP first on row 2 "
+                         "and a unit for each column on row 3.")
+    if len(set(header)) != len(header):
+        raise ValueError("Duplicate column names in the header.")
+    return header, units, designations
+
+
+def parse_timestamps(values):
+    """Parse logger timestamps consistently across files, previews and chunks."""
+    times = pd.to_datetime(values.astype(str), format="mixed", errors="coerce")
+    if not pd.api.types.is_datetime64_dtype(times.dtype):
+        raise ValueError("Use local logger times without time zone offsets.")
+    return times
+
+
+def inspect_timestamps(source, weather=False):
+    """Read only timestamps for the upload preview. Leave the stream reusable."""
+    source.seek(0)
+    try:
+        header, _, _ = read_header(source)
+        if not weather and not set(header).intersection(LOAD_CELLS):
+            raise ValueError("Expected a load cell column such as SM50_1_Avg or SM25_1_Avg.")
+        frame = pd.read_csv(source, header=None, names=header, usecols=["TIMESTAMP"])
+        times = parse_timestamps(frame["TIMESTAMP"])
+        if not times.notna().any():
+            raise ValueError("No valid timestamps found after the four header rows.")
+        return times
+    finally:
+        source.seek(0)
+
+
+def date_bounds(start_date=None, end_date=None):
+    """Convert inclusive calendar dates to a half-open timestamp interval."""
+    start = pd.Timestamp(start_date).normalize() if start_date is not None else None
+    stop = None
+    if end_date is not None:
+        stop = pd.Timestamp(end_date).normalize() + pd.Timedelta(days=1)
+    if start is not None and stop is not None and start >= stop:
+        raise ValueError("Start date must be on or before the end date.")
+    return start, stop
+
+
+def in_window(times, start, stop):
+    keep = times.notna()
+    if start is not None:
+        keep &= times >= start
+    if stop is not None:
+        keep &= times < stop
+    return keep
+
 
 class DatFileMerger:
     """
@@ -40,6 +106,7 @@ class DatFileMerger:
         self.designations = []
         self.calibration_df = None
         self.merged_files = []
+        self.invalid_timestamps = 0
 
     def set_data_directory(self, path):
         """Sets the data directory."""
@@ -56,6 +123,7 @@ class DatFileMerger:
             self._load_calibration_df()
         else:
             self.calibration_file = None
+            self.calibration_df = None
 
     def set_timescale(self, timescale):
         """
@@ -74,82 +142,46 @@ class DatFileMerger:
         else:
             self.calibration_df = None
 
-    def _load_dat_files(self):
-        """
-        Loads all .dat files in the specified data directory that contain the specified 
-        timescale in the filename into pandas DataFrames,
-        and prints out the files being imported and merged.
-        """
-        for file in os.listdir(self.data_directory):
-            if file.endswith(".dat") and self.timescale in file:
-                file_path = os.path.join(self.data_directory, file)
-                
-                # Read the header lines
-                with open(file_path, 'r') as f:
-                    lines = f.readlines()
-                    header = [col.strip('"') for col in lines[1].strip().split(',')]
-                    units = [unit.strip('"') for unit in lines[2].strip().split(',')]
-                    designation = [
-                        desig.strip('"') for desig in lines[3].strip().split(',')
-                        ]
-                
-                # Create dictionary of header names and measurement units
-                self.headers_units = {header[i]: units[i] for i in range(len(header))}
-                self.designations = designation
-                
-                # Load the data
-                df = pd.read_csv(
-                    file_path, skiprows=4, 
-                    na_values=["NAN"], 
-                    low_memory=False, 
-                    names=header
-                    )
-                
-                # Clean the data
-                df = self._clean_data(df)
-                self.dataframes.append(df)
-                self.merged_files.append(file)  # Track the merged file
-                print(f"Importing and merging: {file}\n")
-
-    def _clean_data(self, df):
-        """
-        Cleans the DataFrame by:
-        - Converting columns with numeric values in scientific notation from string to 
-          numeric.
-        - Converting the first column to datetime.
-        - Removing quotation marks from column headers and units.
-        
-        Args:
-            df (pd.DataFrame): The DataFrame to clean.
-        
-        Returns:
-            pd.DataFrame: The cleaned DataFrame.
-        """
-        # Remove quotation marks from column headers
-        df.columns = df.columns.str.strip('"')
-        
-        # Convert all columns to numeric where possible, except the first column
-        for col in df.columns[1:]:
-            df[col] = pd.to_numeric(df[col], errors='coerce')
-        
-        # Convert the first column to datetime
-        df.iloc[:, 0] = pd.to_datetime(df.iloc[:, 0], errors='coerce')
-
-        # Ensure the first column remains named 'TIMESTAMP'
-        df.rename(columns={df.columns[0]: 'TIMESTAMP'}, inplace=True)
-        
-        return df
+    def _load_dat_files(self, start, stop):
+        """Discard out-of-window records before cleaning sensors or merging."""
+        self.dataframes.clear()
+        self.merged_files.clear()
+        self.invalid_timestamps = 0
+        for file in sorted(os.listdir(self.data_directory)):
+            if not matches_timescale(file, self.timescale):
+                continue
+            with open(os.path.join(self.data_directory, file), "rb") as source:
+                header, units, self.designations = read_header(source)
+                self.headers_units = dict(zip(header, units))
+                with pd.read_csv(source, names=header, na_values=["NAN"],
+                                 chunksize=25000, low_memory=False) as chunks:
+                    for chunk in chunks:
+                        times = parse_timestamps(chunk["TIMESTAMP"])
+                        self.invalid_timestamps += int(times.isna().sum())
+                        keep = in_window(times, start, stop)
+                        if not keep.any():
+                            continue
+                        df = chunk.loc[keep].copy()
+                        df["TIMESTAMP"] = times[keep]
+                        for col in header[1:]:
+                            df[col] = pd.to_numeric(df[col], errors="coerce")
+                        self.dataframes.append(df)
+                        if file not in self.merged_files:
+                            self.merged_files.append(file)
 
     def _merge_dataframes(self):
-        """
-        Merges all loaded DataFrames into a single DataFrame.
-        
-        Returns:
-            pd.DataFrame: The merged DataFrame.
-        """
         if not self.dataframes:
-            raise ValueError("No dataframes to merge. Load data files first. Ensure")
-        return pd.concat(self.dataframes, ignore_index=True)
+            raise ValueError(f"No valid readings in the selected dates. Check that "
+                             f"the .dat filenames contain '{self.timescale}'.")
+        df = pd.concat(self.dataframes, ignore_index=True)
+        # Differencing and interpolation both require chronological positions.
+        df.sort_values("TIMESTAMP", inplace=True, ignore_index=True)
+        duplicates = df["TIMESTAMP"].duplicated()
+        if duplicates.any():
+            first = df.loc[duplicates, "TIMESTAMP"].iloc[0]
+            raise ValueError(f"Duplicate timestamp {first}. Check for overlapping "
+                             "files and run one lysimeter at a time.")
+        return df
 
     def _calibrate_data(self, df):
         """
@@ -170,16 +202,7 @@ class DatFileMerger:
             )
             return df  # Return the original dataframe if no calibration is applied
 
-        q7_rn_plus_coefficient = self.calibration_df[
-            self.calibration_df['Variable'] == 'Q7_Rn_Plus'
-        ]['Coefficient'].values[0]
-        
-        q7_rn_minus_coefficient = self.calibration_df[
-            self.calibration_df['Variable'] == 'Q7_Rn_Minus'
-        ]['Coefficient'].values[0]
-
         for _, row in self.calibration_df.iterrows():
-            row['Variable']
             coefficient = row['Coefficient']
             col_name = row['Col_Name']
             new_col_name = f"{col_name}_calibrated"
@@ -194,16 +217,15 @@ class DatFileMerger:
                 continue
 
             if col_name == 'Q7_Rn_Avg':
-                df[new_col_name] = df.apply(
-                    lambda x: (
-                        q7_rn_plus_coefficient * 
-                        (1 + (0.066 * 0.2 * x['PVWspeed_Avg'])) * x['Q7_Rn_Avg']
-                        if x['PVWspeed_Avg'] > 0 
-                        else q7_rn_minus_coefficient * 
-                        ((0.00174 * x['PVWspeed_Avg']) + 0.99755) * x['Q7_Rn_Avg']
-                    ), 
-                    axis=1
-                )
+                if new_col_name in df.columns:
+                    continue  # Both wind coefficients refer to the same sensor.
+                coefficients = self.calibration_df.set_index("Variable")["Coefficient"]
+                speed = df["PVWspeed_Avg"]
+                df[new_col_name] = np.where(
+                    speed > 0,
+                    coefficients["Q7_Rn_Plus"] * (1 + 0.066 * 0.2 * speed),
+                    coefficients["Q7_Rn_Minus"] * (0.00174 * speed + 0.99755),
+                ) * df[col_name]
             else:
                 df[new_col_name] = df[col_name] * coefficient
 
@@ -219,7 +241,7 @@ class DatFileMerger:
         """
         return self.merged_files
 
-    def clean_and_calibrated_data(self):
+    def clean_and_calibrated_data(self, start_date=None, end_date=None):
         """
         The main function to load, merge, clean, and calibrate data, and return the 
         processed DataFrame.
@@ -228,7 +250,7 @@ class DatFileMerger:
             pd.DataFrame: The cleaned and calibrated DataFrame, or just cleaned if 
             calibration is not applied.
         """
-        self._load_dat_files()
+        self._load_dat_files(*date_bounds(start_date, end_date))
         merged_df = self._merge_dataframes()
         
         if self.calibration_df is not None:

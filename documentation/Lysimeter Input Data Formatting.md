@@ -3,6 +3,8 @@ Created by A.J. Brown, 30 Aug 2024
 
 This document outlines the required and optional columns for the lysimeter data files. Each column in the data file is identified by a unique name and associated description.
 
+Use comma-separated .dat files with four header rows (metadata, column names, units and processing codes). Put TIMESTAMP first on the second row and begin observations on row five. Use local logger time without time zone offsets, preferably YYYY-MM-DD HH:MM:SS. See the [public example](../public_data/test_lysimeter_data_Min15.dat).
+
 ## Required Columns
 
 These columns must be present as shown below in the lysimeter data file (`.dat`) for successful processing.

@@ -3,6 +3,8 @@ Created by A.J. Brown 30 Aug 2024
 
 This document outlines the required and optional columns for the weather data files used in the lysimeter analysis. The required columns are those necessary for the ASCE Penman-Monteith daily evapotranspiration calculation using the [pyfao56 Python package](https://github.com/kthorp/pyfao56/tree/main).
 
+Use a comma-separated .dat or .csv file with four header rows (metadata, column names, units and processing codes). The [weather reader](../code/lysimeter_analysis/weather.py) assigns a midnight timestamp to the **preceding** day before filtering. For example, the record stamped May 16 at midnight represents May 15. Check your station's convention before using the file.
+
 ## Required Columns
 
 These columns are required to perform the ASCE Penman-Monteith (ASCE PM) daily calculation for reference evapotranspiration (ETr).
@@ -17,20 +19,20 @@ These columns are required to perform the ASCE Penman-Monteith (ASCE PM) daily c
 | `SrMJ_Tot`          | Total solar radiation (MJ/m²).                                 |
 | `Vap_Press_Avg`     | Average vapor pressure (kPa).                                  |
 | `WS_2m_Avg`         | Average wind speed at 2 meters above ground level (m/s).       |
+| `AirTemp_Avg`       | Average air temperature (°C).                                  |
+| `RH_Avg`            | Average relative humidity (%).                                 |
 
-## Auxillary Columns
+## Auxiliary Columns
 
-These columns are non necessary, but are included in our example dataset, since weather data often come with more parameters than what is needed for the ASCE PM calculation.
+These additional columns appear in the example dataset.
 
 | Column Name         | Description                                                    |
 |---------------------|----------------------------------------------------------------|
 | `RECORD`            | The record number for each entry.                              |
 | `AirTemp_TMx`       | Time of maximum air temperature (not required for ASCE PM).    |
 | `AirTemp_TMn`       | Time of minimum air temperature (not required for ASCE PM).    |
-| `AirTemp_Avg`       | Average air temperature (°C).                                  |
 | `RH_TMx`            | Time of maximum relative humidity (not required for ASCE PM).  |
 | `RH_TMn`            | Time of minimum relative humidity (not required for ASCE PM).  |
-| `RH_Avg`            | Average relative humidity (%).                                 |
 | `WS_2m_Max`         | Maximum wind speed at 2 meters above ground level (m/s).       |
 | `WindDir_2m_Avg`    | Average wind direction at 2 meters (degrees).                  |
 | `WindDir_SD_2m`     | Standard deviation of wind direction at 2 meters (degrees).    |
