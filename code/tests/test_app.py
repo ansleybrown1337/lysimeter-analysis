@@ -40,9 +40,8 @@ class TestApp(unittest.TestCase):
         self.assertEqual(len(plots[-1].layout.meta["fits"]), 2)
         self.assertIn("Development starts", report)
         self.assertEqual(df.filter(regex="_Kc_fao56$").shape, (154, 2))
-        # Regression targets from the original pipeline on the physically
-        # truncated May 15–October 15 input. These are not validation data.
-        for cell, expected in [("SM50_1_Avg", 713.25161649), ("SM50_2_Avg", 707.68613788)]:
+        # Public example totals with the November 2021 LL calibration (76.20 mm per mV/V).
+        for cell, expected in [("SM50_1_Avg", 728.77119930), ("SM50_2_Avg", 723.08462190)]:
             eta = df[cell + "_ETa"]
             self.assertAlmostEqual(eta.sum(), expected, places=6)
             np.testing.assert_allclose(eta.cumsum(), df[cell + "_Cumulative_ETa"])

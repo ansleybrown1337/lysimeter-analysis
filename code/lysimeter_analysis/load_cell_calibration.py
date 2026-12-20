@@ -34,17 +34,16 @@ class LoadCellCalibration:
             self.alpha = 368.538
             self.beta = 2.341
             self.lysimeter_type = 'SL'
-        elif lysimeter_type == 'LL':
-            self.alpha = 684.694
+        elif lysimeter_type == 'LL' or not self.custom_values_provided:
+            # AVRC November 2021 calibration, rounded as in Load Cell Calibration.pdf.
+            self.alpha = 699.5922
             self.beta = 9.181
             self.lysimeter_type = 'LL'
-        else:
-            self.lysimeter_type = 'Custom'
-            if not self.custom_values_provided:
+            if lysimeter_type != 'LL':
                 self._print_default_values_warning()
                 self.lysimeter_type = 'LL (default)'
-                self.alpha = 684.694
-                self.beta = 9.181
+        else:
+            self.lysimeter_type = 'Custom'
 
         self._update_calibration_factor()
         return self.calibration_factor

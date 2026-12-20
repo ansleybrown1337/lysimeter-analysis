@@ -34,7 +34,9 @@ Invalid timestamps are excluded. The app rejects duplicate timestamps within the
 
 The [four public files](../public_data) include 15-minute lysimeter readings, weather, manual events and sensor coefficients. The lysimeter record spans March 4, 2022, through January 10, 2023. The example uses May 15 through October 15, 2022, for both the analysis and crop dates. It selects 14,784 readings and produces 154 daily rows.
 
-The example uses the [large lysimeter calibration](../code/lysimeter_analysis/load_cell_calibration.py) with alpha 684.694 kg per mV/V, surface area 9.181 m² and an event threshold of 0.0034 mV/V. The station settings are 38.0385° latitude and 1,274.064 m elevation. Verify the [weather units](./Future%20work.md) before interpreting these example results.
+The example uses the [November 2021 large lysimeter calibration](./Load%20Cell%20Calibration.pdf) with alpha 699.5922 kg per mV/V, surface area 9.181 m² and an event threshold of 0.0034 mV/V. This gives 76.20 mm per mV/V. The station settings are 38.0385° latitude and 1,274.064 m elevation. Verify the [weather units](./Future%20work.md) before interpreting these example results.
+
+For records collected under the previous LL calibration, including the 2021 growing season, use `--custom_alpha 684.694 --custom_beta 9.181`. The preset does not switch by date.
 
 ## Run locally
 

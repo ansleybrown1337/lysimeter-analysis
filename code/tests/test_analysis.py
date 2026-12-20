@@ -11,11 +11,28 @@ import numpy as np
 import pandas as pd
 
 from lysimeter_analysis.dat_file_merger import DatFileMerger, inspect_timestamps
+from lysimeter_analysis.load_cell_calibration import LoadCellCalibration
 from lysimeter_analysis.run_analysis import run_analysis
 from lysimeter_analysis.water_balance import WaterBalance
 
 PUBLIC = Path(__file__).resolve().parents[2] / "public_data"
 HEADER = b'TOA5,station\n"TIMESTAMP","SM50_1_Avg"\nTS,mV/V\n,Avg\n'
+
+
+class TestCalibration(unittest.TestCase):
+    def test_large_lysimeter_matches_calibration_pdf(self):
+        for selection in ("LL", None):
+            with self.subTest(selection=selection):
+                calibration = LoadCellCalibration()
+                self.assertAlmostEqual(calibration.get_calibration_factor(selection), 76.20)
+                self.assertEqual((calibration.alpha, calibration.beta), (699.5922, 9.181))
+
+    def test_small_and_custom_calibrations(self):
+        calibration = LoadCellCalibration()
+        self.assertAlmostEqual(calibration.get_calibration_factor("SL"), 368.538 / 2.341)
+        calibration.set_alpha(684.694)
+        calibration.set_beta(9.181)
+        self.assertAlmostEqual(calibration.get_calibration_factor(), 684.694 / 9.181)
 
 
 class TestWindow(unittest.TestCase):
