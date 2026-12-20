@@ -14,8 +14,10 @@ class ReportGenerator:
             self.report_lines.append(f"- {file}")
         self.report_lines.append("")  # Add a blank line for spacing
 
-    def add_nse_summary(self, nse_summary, threshold):
+    def add_nse_summary(self, nse_summary, threshold, threshold_mm=None):
         self.report_lines.append("## NSE Summary:")
+        if threshold_mm is not None:
+            self.report_lines.append(f"Water gain threshold per input interval: {threshold_mm:.10g} mm")
         self.report_lines.append(f"Threshold for NSE Detection: {threshold} mV/V")
         for column, count in nse_summary.items():
             self.report_lines.append(f"Load Cell Name: {column}:\nFlagged readings: {count}")

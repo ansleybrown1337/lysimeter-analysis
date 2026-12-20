@@ -25,6 +25,10 @@ class TestApp(unittest.TestCase):
         app.button[0].click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.dataframe[0].value["Readings"].iloc[0], 29908)
+        threshold = app.number_input(key="threshold-mm-True")
+        self.assertEqual(threshold.value, 0.254)
+        self.assertIn("(mm)", threshold.label)
+        self.assertIn("rain gauge", threshold.help)
         self.assertEqual(
             [w.value for w in app.date_input[:2]], [date(2022, 5, 15), date(2022, 10, 15)]
         )
@@ -35,13 +39,14 @@ class TestApp(unittest.TestCase):
         self.assertEqual(len(df), 154)
         self.assertTrue(all(plot is not None for plot in plots))
         self.assertIn("Readings retained: 14,784", report)
+        self.assertIn("Water gain threshold per input interval: 0.254 mm", report)
         self.assertIn("Daily rows with ETr: 154 of 154", report)
         self.assertEqual(plots[-1].layout.meta["method"], "fao56")
         self.assertEqual(len(plots[-1].layout.meta["fits"]), 2)
         self.assertIn("Development starts", report)
         self.assertEqual(df.filter(regex="_Kc_fao56$").shape, (154, 2))
-        # Public example totals with the November 2021 LL calibration (76.20 mm per mV/V).
-        for cell, expected in [("SM50_1_Avg", 728.77119930), ("SM50_2_Avg", 723.08462190)]:
+        # November 2021 LL calibration and a 0.254 mm event threshold.
+        for cell, expected in [("SM50_1_Avg", 729.61778130), ("SM50_2_Avg", 723.08157390)]:
             eta = df[cell + "_ETa"]
             self.assertAlmostEqual(eta.sum(), expected, places=6)
             np.testing.assert_allclose(eta.cumsum(), df[cell + "_Cumulative_ETa"])
@@ -73,10 +78,15 @@ class TestApp(unittest.TestCase):
             self.assertEqual(app.date_input[1].value, date(2025, 5, 2))
             self.assertEqual(app.selectbox[0].value, "Min5")
             app.date_input[0].set_value(date(2025, 5, 2)).run()
+            app.number_input(key="threshold-mm-False").set_value(0.5).run()
+            app.selectbox(key="cell-False").set_value("SL").run()
+            self.assertEqual(app.number_input(key="threshold-mm-False").value, 0.5)
             app.button[-1].click().run()
             self.assertTrue(app.success)
             report = app.session_state["results"][-1]
             self.assertIn("Readings retained: 2", report)
+            self.assertIn("Water gain threshold per input interval: 0.5 mm", report)
+            self.assertIn("Lysimeter Type: SL", report)
             self.assertNotIn("logger_Min5.dat", report)
             files.clear()
             app.run()

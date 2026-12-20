@@ -1,5 +1,7 @@
 # lysimeter_analysis/load_cell_calibration.py
 
+from math import isfinite
+
 from colorama import Fore, Style, init
 
 # Initialize colorama for colored output
@@ -25,6 +27,8 @@ class LoadCellCalibration:
 
     def _update_calibration_factor(self):
         if self.alpha is not None and self.beta is not None:
+            if not all(isfinite(x) and x > 0 for x in (self.alpha, self.beta)):
+                raise ValueError("Calibration slope and surface area must be finite and positive.")
             self.calibration_factor = (self.alpha * 1000) / (self.beta * 1000)
         else:
             self.calibration_factor = None

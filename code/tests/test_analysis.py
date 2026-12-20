@@ -12,6 +12,7 @@ import pandas as pd
 
 from lysimeter_analysis.dat_file_merger import DatFileMerger, inspect_timestamps
 from lysimeter_analysis.load_cell_calibration import LoadCellCalibration
+from lysimeter_analysis.non_standard_events import NonStandardEvents
 from lysimeter_analysis.run_analysis import run_analysis
 from lysimeter_analysis.water_balance import WaterBalance
 
@@ -20,6 +21,39 @@ HEADER = b'TOA5,station\n"TIMESTAMP","SM50_1_Avg"\nTS,mV/V\n,Avg\n'
 
 
 class TestCalibration(unittest.TestCase):
+    def test_event_threshold_uses_active_calibration(self):
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "gain_Min15.dat").write_bytes(
+                HEADER + b"2022-01-01 00:00,0\n2022-01-01 00:15,0.002\n"
+                b"2022-01-01 00:30,0.006\n2022-01-01 00:45,0.001\n"
+            )
+            cases = [
+                ({"lysimeter_type": "LL"}, [0, 0, 1, 0]),
+                ({"lysimeter_type": "SL"}, [0, 1, 1, 0]),
+                ({"lysimeter_type": "SL", "threshold": 0.0034}, [0, 0, 1, 0]),
+                ({"custom_alpha": 200, "custom_beta": 2, "threshold_mm": 0.5}, [0, 0, 0, 0]),
+                ({"custom_alpha": 200, "custom_beta": 2, "threshold_mm": 0.2}, [0, 0, 1, 0]),
+            ]
+            for settings, expected in cases:
+                with self.subTest(settings=settings):
+                    frame, *_, report = run_analysis(directory, None, None, "Min15", **settings)
+                    self.assertEqual(frame.SM50_1_Avg_NSE.tolist(), expected)
+                    if settings.get("threshold_mm") == 0.5:
+                        self.assertIn("Threshold for NSE Detection: 0.005 mV/V", report)
+
+    def test_threshold_units_and_invalid_inputs(self):
+        detector = NonStandardEvents()
+        self.assertAlmostEqual(detector.threshold, 0.254 / 76.2)
+        detector.set_threshold(0.0034)
+        self.assertAlmostEqual(detector.threshold_mm, 0.25908)
+        with self.assertRaisesRegex(ValueError, "either"):
+            detector.set_threshold(0.0034, threshold_mm=0.254)
+        for value in (-1, np.inf, np.nan):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                detector.set_threshold(threshold_mm=value)
+        with self.assertRaisesRegex(ValueError, "surface area"):
+            run_analysis(PUBLIC, None, None, "Min15", custom_alpha=100, custom_beta=0)
+
     def test_large_lysimeter_matches_calibration_pdf(self):
         for selection in ("LL", None):
             with self.subTest(selection=selection):
@@ -118,7 +152,19 @@ class TestWindow(unittest.TestCase):
 
 
 class TestOutput(unittest.TestCase):
-    def test_noisy_intervals_match_original_pointwise_loop(self):
+    def test_unflagged_zero_bounds_interpolation(self):
+        balance = WaterBalance()
+        balance.df = pd.DataFrame({"cell_ETa_Raw": [0.02, 0.0, 0.0, 0.02, 0.02]})
+        balance._interpolate_noisy_eta("cell_ETa_Raw")
+        self.assertEqual(balance.df.cell_Noisy_Flag.tolist(), [0, 1, 0, 1, 0])
+        np.testing.assert_allclose(balance.df.cell_ETa, [0.02, 0.01, 0.0, 0.01, 0.02])
+
+        # A zero inside a manually or automatically flagged event cannot anchor the fit.
+        balance.df["cell_NSE"] = [0, 0, 1, 0, 0]
+        balance._interpolate_noisy_eta("cell_ETa_Raw")
+        np.testing.assert_allclose(balance.df.cell_ETa, [0.02] * 5)
+
+    def test_noisy_intervals_match_pointwise_loop(self):
         rng = np.random.default_rng(2022)
         raw = pd.Series(rng.choice([0.0, 1.0, -1.0, 2.0, 3.0, np.nan], size=400))
         balance = WaterBalance()
@@ -128,12 +174,12 @@ class TestOutput(unittest.TestCase):
         balance._interpolate_noisy_eta("cell_ETa_Raw")
         flagged = balance.df.cell_Noisy_Flag.to_numpy()
         expected = raw.to_numpy(copy=True)
-        # Independent reference for the original bounding-sample rules.
+        # Independent reference using the nearest unflagged nonnegative readings.
         for i in np.flatnonzero(flagged):
             left, right = i - 1, i + 1
-            while left >= 0 and (flagged[left] or raw[left] <= 0):
+            while left >= 0 and (flagged[left] or raw[left] < 0):
                 left -= 1
-            while right < len(raw) and (flagged[right] or raw[right] <= 0):
+            while right < len(raw) and (flagged[right] or raw[right] < 0):
                 right += 1
             if left >= 0 and right < len(raw):
                 for k in range(left + 1, right):

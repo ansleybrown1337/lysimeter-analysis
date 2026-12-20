@@ -3,6 +3,7 @@ import argparse
 from colorama import Fore, Style
 from pathlib import Path
 import lysimeter_analysis as ly
+from lysimeter_analysis.non_standard_events import DEFAULT_THRESHOLD_MM
 
 
 def run_analysis(
@@ -15,7 +16,7 @@ def run_analysis(
     lysimeter_type=None,
     custom_alpha=None,
     custom_beta=None,
-    threshold=0.0034,
+    threshold=None,
     weather_file_path=None,
     planting_date=None,
     harvest_date=None,
@@ -24,6 +25,8 @@ def run_analysis(
     start_date=None,
     end_date=None,
     kc_fit="polynomial",
+    *,
+    threshold_mm=None,
 ):
     """
     Run the lysimeter analysis process, which includes data merging, calibration,
@@ -53,7 +56,10 @@ def run_analysis(
         Custom beta value for load cell calibration (surface area in m²) (default is
         None).
     threshold : float, optional
-        Threshold for detecting non-standard events (NSEs) (default is 0.0034).
+        Legacy event threshold in mV/V. Mutually exclusive with threshold_mm.
+    threshold_mm : float, optional
+        Flag positive water-equivalent gains exceeding this depth per input
+        interval. Defaults to 0.254 mm when neither threshold is supplied.
     weather_file_path : str, optional
         Path to the weather data file for ETr calculation (default is None).
     planting_date : str, optional
@@ -100,6 +106,20 @@ def run_analysis(
     if (custom_alpha is None) != (custom_beta is None):
         raise ValueError("Provide both custom alpha and beta, or leave both blank.")
 
+    # Event detection and ET must use the same instrument calibration.
+    calibration = ly.load_cell_calibration.LoadCellCalibration()
+    if custom_alpha is not None:
+        calibration.set_alpha(custom_alpha)
+        calibration.set_beta(custom_beta)
+        calibration.get_calibration_factor()
+    else:
+        calibration.get_calibration_factor(lysimeter_type)
+    nse_detector = ly.non_standard_events.NonStandardEvents(
+        calibration_factor=calibration.calibration_factor,
+        threshold_mm=threshold_mm,
+        threshold=threshold,
+    )
+
     # Start report timer
     report_generator = ly.report_generator.ReportGenerator()
 
@@ -119,10 +139,9 @@ def run_analysis(
     )
 
     # Identify Non-Standard Events (NSE)
-    nse_detector = ly.non_standard_events.NonStandardEvents(calibrated_df)
+    nse_detector.set_dataframe(calibrated_df)
     nse_detector.set_possible_columns(ly.dat_file_merger.LOAD_CELLS)
     nse_detector.set_output_directory(output_directory)
-    nse_detector.set_threshold(threshold)
 
     ## Load and integrate manually defined NSEs if provided
     if manual_nse_file_path:
@@ -133,16 +152,6 @@ def run_analysis(
 
     ## Plot NSEs after integrating manual NSEs
     nse_fig = nse_detector.plot_nse()
-
-    # Set up Load Cell Calibration
-    calibration = ly.load_cell_calibration.LoadCellCalibration()
-
-    if custom_alpha is not None:
-        calibration.set_alpha(custom_alpha)
-        calibration.set_beta(custom_beta)
-        calibration.get_calibration_factor()
-    else:
-        calibration.get_calibration_factor(lysimeter_type)
 
     # Calculate Water Balance
     water_balance = ly.water_balance.WaterBalance()
@@ -200,7 +209,9 @@ def run_analysis(
         )
 
     # Generate and export the report
-    report_generator.add_nse_summary(nse_detector.NSEcount, threshold=threshold)
+    report_generator.add_nse_summary(
+        nse_detector.NSEcount, nse_detector.threshold, nse_detector.threshold_mm
+    )
     report_generator.add_timescale_info(input_timescale, frequency)
     report_generator.add_calibration_info(
         lysimeter_type=calibration.lysimeter_type,
@@ -285,11 +296,14 @@ def main():
         help="Custom beta value for load cell calibration (surface area in m²).",
         default=None,
     )
-    parser.add_argument(
-        "--threshold",
+    thresholds = parser.add_mutually_exclusive_group()
+    thresholds.add_argument(
+        "--threshold_mm", "--threshold-mm",
         type=float,
-        help="Threshold for detecting non-standard events (NSEs). Defaults to 0.0034.",
-        default=0.0034,
+        help=f"Water gain threshold per input interval in mm (default {DEFAULT_THRESHOLD_MM}).",
+    )
+    thresholds.add_argument(
+        "--threshold", type=float, help="Legacy event threshold in mV/V instead of mm.",
     )
     parser.add_argument(
         "--weather_file_path",

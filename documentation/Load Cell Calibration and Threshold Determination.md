@@ -40,16 +40,19 @@ $$ \alpha \ \left(\frac{\text{kg}}{\text{mV}/V}\right) \left(\frac{1\,\text{m}^3
 | Large     | 1542.337         | 699.5922          | 9.181                | 76.20                        |
 | Small     | 812.488          | 368.5381          | 2.341                | 157.43                       |
 
+## Choosing the non-standard event threshold
 
-## Determining Threshold for Non-Standard Events (NSEs)
-The threshold for detecting non-standard events (NSEs) is set to **0.0034 mV/V** for the LL and 0.0016 mV/V for the SL. This value is equivalent to 0.01 inches, or the minimum detection limit of a tipping bucket rain guage, a device often used to validate precipitation measurements derived from the lysimeter itself.The threshold is used to filter out noise in the load cell readings. It is essential for ensuring that only significant changes in weight are considered as potential NSEs, such as rainfall, irrigation, or other disturbances.
+Start with the smallest depth your rain gauge records per tip. The default of **0.254 mm** corresponds to 0.01 inch. The detector checks the net weight gain between consecutive input readings before aggregation. It flags a gain only when it exceeds the threshold. An increase exactly equal to the threshold does not trigger a flag. A gauge tip is a useful reference for choosing the threshold, but the lysimeter alone cannot identify the cause of a gain.
 
-| Measurement Description         | Large Lysimeter | Small Lysimeter | Units     |
-|---------------------------------|-----------------|------------------|-----------|
-| Threshold for auto-detection                  | 0.0034          | 0.001613         | mV/V      |
-| Conversion Factor               | 76.2            | 157.43           | mm/mV/V   |
-| Minimum Detectable Change       | 0.25908         | 0.254            | mm        |
-| Minimum Detectable Change       | 0.0102          | 0.01             | inches    |
+The package converts the chosen depth once per run using the same calibration as the ET calculation.
 
+`threshold (mV/V) = threshold (mm) / calibration factor (mm per mV/V)`
 
+| Preset | Calibration factor (mm per mV/V) | Water gain (mm) | Signal threshold (mV/V, rounded) |
+| --- | ---: | ---: | ---: |
+| Large | 76.20 | 0.254 | 0.00333333 |
+| Small | 157.43 | 0.254 | 0.00161344 |
 
+The conversion uses the full calibration factor, including any custom slope and surface area. Both thresholds appear in the run report. Manual event labels take precedence over automatic flags. The subsequent ET noise filter has separate rules.
+
+Use `threshold_mm` in Python or `--threshold_mm` on the command line. For earlier analyses that specified an electrical threshold, retain `threshold` or `--threshold` in mV/V. Supply only one unit. For example, the former large lysimeter setting of 0.0034 mV/V corresponds to 0.25908 mm at 76.20 mm per mV/V.

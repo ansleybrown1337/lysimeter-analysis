@@ -20,6 +20,7 @@ from lysimeter_analysis.dat_file_merger import (  # noqa: E402
     inspect_timestamps,
     matches_timescale,
 )
+from lysimeter_analysis.non_standard_events import DEFAULT_THRESHOLD_MM  # noqa: E402
 from lysimeter_analysis.run_analysis import run_analysis  # noqa: E402
 
 EXAMPLES = CODE.parent / "public_data"
@@ -335,28 +336,29 @@ def main():
         st.latex(
             r"\text{Calibration factor} = \alpha / \beta \quad [\mathrm{mm}/(\mathrm{mV/V})]"
         )
-    if lysimeter == "SL":
-        st.caption(
-            "Check the threshold for the small lysimeter before running. "
-            "The large lysimeter default is 0.0034 mV/V."
-        )
-    threshold = st.number_input(
-        "Non-standard event threshold (mV/V)",
-        0.0001,
-        1.0,
-        value=0.0034,
-        step=0.0001,
-        format="%.4f",
-        key=f"threshold-{example}",
-        help="Verify this threshold for your instrument and sampling interval.",
+    threshold_mm = st.number_input(
+        "Water gain threshold for event detection (mm)",
+        min_value=0.0,
+        value=DEFAULT_THRESHOLD_MM,
+        step=0.001,
+        format="%.3f",
+        key=f"threshold-mm-{example}",
+        help=(
+            "Start with the depth your rain gauge records per tip. For example, "
+            "0.01 inch per tip equals 0.254 mm. The selected calibration converts "
+            "this depth to a load cell signal. Rain, irrigation and other weight "
+            "gains can all trigger a flag."
+        ),
     )
+    st.caption("Flag a possible event when the water gain between consecutive readings "
+               "exceeds this depth.")
     settings = dict(
         input_timescale=scale,
         frequency=frequency,
         lysimeter_type=lysimeter,
         custom_alpha=alpha,
         custom_beta=beta,
-        threshold=threshold,
+        threshold_mm=threshold_mm,
         start_date=start,
         end_date=end,
     )

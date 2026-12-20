@@ -186,12 +186,11 @@ class WaterBalance:
 
         # Interpolate noisy, negative, and NSE values
         eta_column = eta_column_raw.replace("_ETa_Raw", "_ETa")
-        # The original loop filled the same interval once per flagged reading.
-        # Locate its bounding samples once. Keep unbounded runs and intervals
-        # containing only unflagged zeros unchanged, as in the original method.
+        # An unflagged zero is a valid endpoint. Skipping repeated readings
+        # can interpolate positive ET across periods of unchanged load.
         values = eta_values.to_numpy(copy=True)
         noisy = noisy_mask.to_numpy()
-        anchors = np.flatnonzero(~(noisy | (values <= 0)))
+        anchors = np.flatnonzero(~(noisy | (values < 0)))
         flagged = np.cumsum(noisy)[anchors]
         for i in np.flatnonzero(np.diff(flagged)):
             left, right = anchors[i:i + 2]

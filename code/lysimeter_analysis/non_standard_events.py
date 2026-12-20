@@ -1,22 +1,36 @@
 # lysimeter_analysis/non_standard_events.py
 
+from math import isfinite
+
 import pandas as pd
 import plotly.graph_objects as go
 import os
 from datetime import datetime
+from .load_cell_calibration import LoadCellCalibration
+
+DEFAULT_THRESHOLD_MM = 0.254  # One 0.01-inch rain gauge tip.
+
 
 class NonStandardEvents:
-    def __init__(self, dataframe=None):
+    def __init__(self, dataframe=None, *, calibration_factor=None, threshold_mm=None, threshold=None):
         """
         Initializes the NonStandardEvents class with an optional dataframe.
         
         Args:
             dataframe (pd.DataFrame, optional): The DataFrame containing the cleaned and
             calibrated data. Defaults to None.
+            calibration_factor: Millimeters per mV/V. Defaults to the LL preset.
+            threshold_mm: Water-equivalent gain per interval, in mm.
+            threshold: Legacy alternative in mV/V.
         """
         self.df = dataframe
         self.columns = None
-        self.threshold = 0.0034  # Default threshold for detecting NSEs
+        if calibration_factor is None:
+            calibration_factor = LoadCellCalibration().get_calibration_factor("LL")
+        if not isfinite(calibration_factor) or calibration_factor <= 0:
+            raise ValueError("Calibration factor must be finite and positive.")
+        self.calibration_factor = calibration_factor
+        self.set_threshold(threshold, threshold_mm=threshold_mm)
         self.output_directory = None
         self.possible_columns = None  # New attribute for possible columns
         self.NSEcount = {}  # Attribute to store NSE counts
@@ -31,11 +45,20 @@ class NonStandardEvents:
         """Sets the possible columns to check for NSEs."""
         self.possible_columns = possible_columns
 
-    def set_threshold(self, threshold):
-        """
-        Sets the rate of change threshold to classify an NSE.
-        """
+    def set_threshold(self, threshold=None, *, threshold_mm=None):
+        """Convert once per run. Positional thresholds retain their original mV/V units."""
+        if threshold is not None and threshold_mm is not None:
+            raise ValueError("Specify either threshold_mm (mm) or threshold (mV/V), not both.")
+        if threshold is None:
+            if threshold_mm is None:
+                threshold_mm = DEFAULT_THRESHOLD_MM
+            threshold = threshold_mm / self.calibration_factor
+        else:
+            threshold_mm = threshold * self.calibration_factor
+        if not all(isfinite(x) and x >= 0 for x in (threshold, threshold_mm)):
+            raise ValueError("Event threshold must be finite and nonnegative.")
         self.threshold = threshold
+        self.threshold_mm = threshold_mm
 
     def set_output_directory(self, output_directory):
         """Sets the output directory for saving plots and results."""

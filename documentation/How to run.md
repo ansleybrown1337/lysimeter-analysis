@@ -34,7 +34,7 @@ Invalid timestamps are excluded. The app rejects duplicate timestamps within the
 
 The [four public files](../public_data) include 15-minute lysimeter readings, weather, manual events and sensor coefficients. The lysimeter record spans March 4, 2022, through January 10, 2023. The example uses May 15 through October 15, 2022, for both the analysis and crop dates. It selects 14,784 readings and produces 154 daily rows.
 
-The example uses the [November 2021 large lysimeter calibration](./Load%20Cell%20Calibration.pdf) with alpha 699.5922 kg per mV/V, surface area 9.181 m² and an event threshold of 0.0034 mV/V. This gives 76.20 mm per mV/V. The station settings are 38.0385° latitude and 1,274.064 m elevation. Verify the [weather units](./Future%20work.md) before interpreting these example results.
+The example uses the [November 2021 large lysimeter calibration](./Load%20Cell%20Calibration.pdf) with alpha 699.5922 kg per mV/V, surface area 9.181 m² and a conversion factor of 76.20 mm per mV/V. The default event threshold of 0.254 mm corresponds to about 0.003333 mV/V. The station settings are 38.0385° latitude and 1,274.064 m elevation. Verify the [weather units](./Future%20work.md) before interpreting these example results.
 
 For records collected under the previous LL calibration, including the 2021 growing season, use `--custom_alpha 684.694 --custom_beta 9.181`. The preset does not switch by date.
 
@@ -54,7 +54,7 @@ For the package and command-line tool alone, install with `python -m pip install
 Run this command from the repository root. It creates the output folder if needed.
 
 ```shell
-run_analysis --data_directory public_data --output_directory private_test_output --input_timescale Min15 --frequency D --lysimeter_type LL --threshold 0.0034 --start_date 2022-05-15 --end_date 2022-10-15 --calibration_file public_data/coefficients.csv --manual_nse_file_path public_data/manual_nse_events.csv --weather_file_path public_data/example_weather_data.dat --planting_date 05-15-2022 --harvest_date 10-15-2022 --latitude 38.0385 --elevation 1274.064
+run_analysis --data_directory public_data --output_directory private_test_output --input_timescale Min15 --frequency D --lysimeter_type LL --threshold_mm 0.254 --start_date 2022-05-15 --end_date 2022-10-15 --calibration_file public_data/coefficients.csv --manual_nse_file_path public_data/manual_nse_events.csv --weather_file_path public_data/example_weather_data.dat --planting_date 05-15-2022 --harvest_date 10-15-2022 --latitude 38.0385 --elevation 1274.064
 ```
 
 The original `python code/scripts/run_analysis.py` command accepts the same arguments.
@@ -66,7 +66,8 @@ The original `python code/scripts/run_analysis.py` command accepts the same argu
 | `--frequency` | Omit to keep original readings. Use `5min`, `15min`, `h`, `D` or `W` for an equal or longer interval. |
 | `--lysimeter_type` | `LL` (default) or `SL`. Verify the event threshold for the selected instrument. |
 | `--custom_alpha`, `--custom_beta` | Supply both to override preset load cell calibration. The separate coefficients CSV applies to auxiliary sensors. |
-| `--threshold` | Threshold for an automatic non-standard event in mV/V. Defaults to 0.0034. |
+| `--threshold_mm` | Water gain in mm per input interval. Gains above this value trigger an automatic flag. Defaults to 0.254 mm (0.01 inch). |
+| `--threshold` | Legacy mV/V alternative. Use one threshold option at a time. To reproduce the former LL default, pass `--threshold 0.0034`. |
 | `--planting_date`, `--harvest_date` | Optional pair in MM-DD-YYYY format for the Kc plot. |
 
 ### Call the package in Python
@@ -77,7 +78,7 @@ from lysimeter_analysis.run_analysis import run_analysis
 data, *plots, report = run_analysis(
     data_directory="public_data", output_directory=None,
     calibration_file=None, input_timescale="Min15", lysimeter_type="LL",
-    frequency="D", start_date="2022-06-01", end_date="2022-06-30",
+    threshold_mm=0.254, frequency="D", start_date="2022-06-01", end_date="2022-06-30",
 )
 print(report)
 ```
