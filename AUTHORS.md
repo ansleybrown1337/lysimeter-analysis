@@ -1,15 +1,6 @@
-# Authors
-This file lists all individuals having contributed content to the project. If you have contributed to this project, please add your name in the format specified below.
+# Software authors
 
-## Maintainers
-- [A.J. Brown](https://github.com/ansleybrown1337) (Original Author)</br>
-    Agricultural Data Scientist</br>
-    Colorado State University</br>
-    Ansley.Brown@colostate.edu
+- [Ansley J. Brown](https://github.com/ansleybrown1337), Agricultural Data Scientist, Colorado State University, [maintainer](mailto:Ansley.Brown@colostate.edu)
+- Allan Andales, Professor, Colorado State University, [contact](mailto:Allan.Andales@colostate.edu)
 
-## Contributors
-Please use the follow format for adding your name to the list of contributors:
-- Allan Andales (Contributor)</br>
-    Professor</br>
-    Colorado State University</br>
-    Allan.Andales@colostate.edu
+See [CITATION.cff](./CITATION.cff) for the software citation.

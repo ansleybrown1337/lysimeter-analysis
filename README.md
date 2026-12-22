@@ -1,23 +1,18 @@
 # lysimeter-analysis
-> [!WARNING]
-> This Python package is in **beta testing**. Further validation is planned. Please report any issues to the author and community using the discussion board.
 
-A Python module that processes and analyzes weighing lysimeter data for quantifying crop water use (i.e., evapotranspiration).
+Estimate actual evapotranspiration (ETa) from weighing lysimeter data. Add daily weather to calculate alfalfa reference ET (ETr) and crop coefficients (Kc).
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
 
 [Run the app or Python package](./documentation/How%20to%20run.md) · [Future work and validation](./documentation/Future%20work.md)
 
-For a first run, choose **Use example data**, review the May 15–October 15, 2022 selection and choose **Run analysis**. For your own files, review the detected timestamps and choose an inclusive date range before processing. Run separate growing seasons individually to exclude winter.
+In a repository checkout, choose **Use example data** to try the workflow. For your own files, review the timestamps and choose an inclusive date range. Process separate growing seasons individually to exclude winter.
 
 With daily weather and crop dates, [fit a four-stage seasonal Kc curve](./documentation/How%20to%20run.md#fit-a-seasonal-crop-coefficient-curve) using alfalfa reference ET.
 
- Created by:<br/>
- A.J. Brown<br/>
- Agricultural Data Scientist<br/>
- Colorado State University<br/>
- Ansley.Brown@colostate.edu <br/>
- 5 April 2024
+**Software authors** — Ansley J. Brown and Allan Andales, Colorado State University.
+
+[Software citation](./CITATION.cff) · [GNU GPL version 2 only](./LICENSE.md) · [Changelog](./CHANGELOG.md)
 
 ## Table of Contents
 
@@ -25,7 +20,7 @@ With daily weather and crop dates, [fit a four-stage seasonal Kc curve](./docume
 1. [Introduction](#introduction)
 2. [Installation](#installation)
 3. [Usage](#usage)
-4. [Core Functionalities](#core-functionalities)
+4. [Core Functionalities](#code-core-functionalities)
 5. [Workflow](#workflow)
 6. [How It Works](#how-it-works)
 7. [Algorithm Validation](#algorithm-validation)
@@ -75,24 +70,21 @@ By reducing the complexity and time required for data analysis, this automated p
 > This module was created originally to serve the [Arkansas Valley Lysimeter Project](https://webdoc.agsci.colostate.edu/aes/AES/RCConf/2016/Andales2016CAESLysimeter&WISE.pdf), located at the Colorado State University (CSU) Arkansas Valley Research Center (AVRC). For more information, review [Andales *et al.* (2018)](https://www.researchgate.net/publication/324736388_Design_and_Construction_of_a_Precision_Weighing_Lysimeter_in_Southeast_Colorado).
 
 ## Installation
-Use Python 3.10 or later for the app. To install the local checkout and start Streamlit, run the following commands.
-```bash
-git clone https://github.com/ansleybrown1337/lysimeter-analysis.git
-cd lysimeter-analysis
-python -m pip install -e "./code[app]"
-python -m streamlit run code/streamlit_app/lysimeter_app.py
-```
-See the [run guide](./documentation/How%20to%20run.md) for the package-only installation and command-line examples.
 
-> [!NOTE]
-> After the authors complete the beta testing phase, the module will be available for installation via PyPI (i.e., `pip`) instead of forking this repository and using the local installation method described in the how-to guide.
+From the repository root, install the local app with Python 3.10 or later.
+
+```shell
+python -m pip install -e "./code[app]"
+lysimeter-app
+```
+
+For the command line alone, use `python -m pip install -e ./code`. The core package requires Python 3.9 or later.
+
+After publication on PyPI, install from any directory with `python -m pip install lysimeter-analysis` or `python -m pip install "lysimeter-analysis[app]"`. The Python distributions contain no field data.
 
 ## Usage
-See the detailed ["How-To" guide](/documentation/How%20to%20run.md) created for installing and running this script in python via terminal commands.
 
-Alternatively, if you are not interested in coding yourself, you can find an online application here: [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
-
-This streamlit application allows you to upload your data and run the analysis without writing any code. It is a user-friendly interface that guides you through the process of analyzing lysimeter data, using the [analysis module](./code/lysimeter_analysis/run_analysis.py).
+Run `lysimeter-app` to open the local interface or `run_analysis --help` for the command-line options. Keep restricted files on an approved computer. Use the [run guide](./documentation/How%20to%20run.md) to prepare inputs, check calibration and choose the output interval.
 
 ## Code Core Functionalities
 1. Data Processing (`dat_file_merger.py`): Merges .dat files containing raw lysimeter (and sometimes weather) data.
@@ -240,10 +232,11 @@ Additionally, a timeseries plot is shown to illustrate how both methods of ETa d
 ![timeseries-et](./figs/et-timeseries.png)
 *Figure 4: A timeseries line plot showing ETa rates derived from the original, manual NSE water balance method (blue) and from the `lysimeter-analysis` module (red). ASCE-PM ETr derived from a local weather station placed on a well-watered alfalfa crop is shown for reference (orange).*
 
-Overall, goodness of fit between the two methods were good enough that using `lysimeter-analysis` should be considered a reasonable substitue to the previous method, where NSEs were identified "by-hand" using 48-hr chunks of data in excel to map timeseries lysimeter weights, coupled with a logbook recording irrigations and other NSEs captured when the technician was on the clock. This "Old Method" required many weeks of work to accomplish a full ETa timeseries, whereas `lysimeter-analysis` was able to accomplish statistically similar results in less than two minutes.
+Figures 3 and 4 show a historical comparison for a single instrument and growing season. See the [validation notes](./documentation/Future%20work.md) for the calibration and weather checks needed to interpret those figures.
 
 ## Data Disclosure
-The data provided in this Repository is for example purposes only, and has been anonymized to prevent unintentional interpretation or use in other applications. Users are explicitly discouraged from interpreting, sharing, or using this data for applications other than illustrative or educational examples related to the Repository's described purposes. 
+
+The example files and historical outputs illustrate the workflow. Do not use them to estimate site water use, develop crop coefficients or schedule irrigation. Use measurements and weather data appropriate to the study site for research analyses.
 
 ## References
 - Thorp, K. R., DeJonge, K. C., Pokoski, T., Gulati, D., Kukal, M., Farag, F., Hashem, A., Erismann, G., Baumgartner, T., & Holzkaemper, A. (2024). Version 1.3.0 - pyfao56: FAO-56 evapotranspiration in Python. *SoftwareX*, In review.

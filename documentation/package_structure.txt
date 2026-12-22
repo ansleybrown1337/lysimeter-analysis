@@ -1,7 +1,12 @@
 Main components of lysimeter-analysis
 
+CITATION.cff                        Software citation
+CHANGELOG.md                        Release notes
 code/
-  setup.py                          Package metadata and run_analysis command
+  pyproject.toml                    Package metadata and command-line entry points
+  LICENSE.md                        Copy of the repository license for distribution
+  README.md                         PyPI project description
+  MANIFEST.in                       Source distribution exclusions
   lysimeter_analysis/
     __init__.py                     Version and public classes
     run_analysis.py                 Analysis pipeline and command-line interface
@@ -9,15 +14,18 @@ code/
     load_cell_calibration.py        Preset and custom load cell calibration
     non_standard_events.py          Manual and automatic event flags
     water_balance.py                Actual and cumulative ET
+    kc_curve.py                     Four-stage seasonal crop coefficient fit
     weather.py                      Reference ET and crop coefficients
     utils.py                        Aggregation and CSV export
     report_generator.py             Run report
   scripts/run_analysis.py           Original command path for existing workflows
   streamlit_app/
+    __init__.py                     lysimeter-app launcher
     lysimeter_app.py                Web interface
     requirements.txt                App deployment dependencies
   tests/
     test_analysis.py                Data processing regression tests
+    test_kc_curve.py                Crop coefficient fit tests
     test_app.py                     Upload and example workflow tests
 
 documentation/

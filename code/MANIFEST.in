@@ -1,0 +1,2 @@
+# The integration tests require the repository's example inputs.
+prune tests

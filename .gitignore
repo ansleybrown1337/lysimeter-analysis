@@ -1,4 +1,7 @@
-# ensure that lysimeter data never reaches the cloud!!!
+# Local field data and generated exports. Git ignores do not control cloud sync.
+/data_directory/
+/*.dat
+/NSE_plot_*.html
 private_data
 private_test_data
 private_test_output

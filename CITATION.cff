@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "Please cite the version of lysimeter-analysis used in your research."
+type: software
+title: lysimeter-analysis
+version: "2.0.0"
+date-released: "2026-12-22"
+authors:
+  - given-names: Ansley J.
+    family-names: Brown
+    affiliation: Colorado State University
+  - given-names: Allan
+    family-names: Andales
+    affiliation: Colorado State University
+license: GPL-2.0-only
+repository-code: https://github.com/ansleybrown1337/lysimeter-analysis
+abstract: >-
+  lysimeter-analysis estimates actual evapotranspiration from weighing
+  lysimeters. With daily weather data, it calculates alfalfa reference
+  evapotranspiration and crop coefficients and can fit a four-stage
+  seasonal crop coefficient curve.
+keywords:
+  - weighing lysimeter
+  - evapotranspiration
+  - irrigation
+  - crop coefficient

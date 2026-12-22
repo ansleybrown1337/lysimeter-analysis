@@ -1,87 +1,45 @@
-# Versioning Best Practices
+# Versioning and release guide
 
-Versioning in `setup.py` follows the Semantic Versioning (SemVer) principles. This system provides a clear and structured approach to version numbering, which helps users understand the level of changes in new releases. Here are the key points and best practices:
+The historical GitHub tag `V1.0` identifies the beta. Use `v2.0.0` for the next stable release. Leave existing tags unchanged. For subsequent releases, follow [Semantic Versioning](https://semver.org/) for the public API. Increment the major version for incompatible changes, the minor version for compatible features and the patch version for compatible fixes.
 
-## Semantic Versioning
+## Before a release
 
-The version number is typically structured as `MAJOR.MINOR.PATCH`, where:
+1. Confirm that the repository snapshot and release assets are approved for public distribution before creating a tag or enabling archival. Check inputs, plots and historical outputs as well as source files. Excluding files from the Python distributions does not remove them from a GitHub release or its archive.
+2. Set the version in [the package](../code/lysimeter_analysis/__init__.py) and [CITATION.cff](../CITATION.cff). The build reads the package version automatically. Add the release date to the citation and [changelog](../CHANGELOG.md) when known. Cite a DOI only after one has been assigned. See [Zenodo's citation guidance](https://help.zenodo.org/docs/vcs/describe-software/citation-file/).
+3. Update the [project description](../code/README.md) and [run guide](./How%20to%20run.md) as needed. Keep the two copies of the GPL version 2 license identical.
+4. Run the checks below in a fresh environment from the repository root, with an empty `dist` folder. The commands use PowerShell.
 
-1. **MAJOR** version increment (X.0.0):
-    - Introduces incompatible API changes.
-    - Indicates significant changes that might require users to adjust their code.
-    - Example: Adding a new class that changes how the package is used, or removing a previously existing feature.
-
-2. **MINOR** version increment (0.X.0):
-    - Adds functionality in a backward-compatible manner.
-    - Introduces new features, enhancements, or substantial changes that don’t break existing functionality.
-    - Example: Adding new methods, improving performance, or introducing optional parameters.
-
-3. **PATCH** version increment (0.0.X):
-    - Introduces backward-compatible bug fixes.
-    - Fixes issues, errors, or small improvements that don’t add new features.
-    - Example: Fixing a bug in an existing function or improving documentation.
-
-## Best Practices for Versioning
-
-1. **Start with 0.x.x**:
-    - During the initial development, before a stable public API is released, it’s common to start with `0.1.0` and increment the MINOR and PATCH versions as necessary.
-  
-2. **Increment PATCH version for bug fixes**:
-    - When you fix bugs or make minor improvements, increment the PATCH version.
-    - Example: `0.1.0` -> `0.1.1`
-
-3. **Increment MINOR version for new features**:
-    - When you add new features or significant improvements that are backward-compatible, increment the MINOR version.
-    - Example: `0.1.1` -> `0.2.0`
-
-4. **Increment MAJOR version for breaking changes**:
-    - When you make changes that are not backward-compatible, increment the MAJOR version.
-    - Example: `0.2.0` -> `1.0.0`
-
-5. **Document changes**:
-    - Maintain a changelog or release notes to document the changes made in each version. This helps users understand what has changed and why the version was incremented.
-
-6. **Pre-release versions**:
-    - Use pre-release labels (alpha, beta, rc) for versions that are not yet stable.
-    - Example: `1.0.0-alpha`, `1.0.0-beta`, `1.0.0-rc.1`
-
-## Example
-
-Here’s how you might increment versions based on changes:
-
-- **Initial development**: `0.1.0`
-- **Bug fix**: `0.1.1`
-- **New feature**: `0.2.0`
-- **Major overhaul with breaking changes**: `1.0.0`
-- **Bug fix in stable release**: `1.0.1`
-- **Minor feature addition**: `1.1.0`
-- **Another bug fix**: `1.1.1`
-
-## Applying These Principles
-
-In your `setup.py`, you would adjust the `version` parameter based on the changes you make. For instance, if you’re making a backward-compatible improvement or adding a new feature to your existing package:
-
-```python
-# setup.py
-from setuptools import setup, find_packages
-
-setup(
-    name='lysimeter-analysis',
-    version='0.2.0',  # Incremented MINOR version for new features
-    packages=find_packages(),
-    install_requires=[
-        'pandas',
-        'matplotlib',
-        'plotly'  # Add plotly as a dependency
-    ],
-    entry_points={
-        'console_scripts': [
-            'run_analysis=scripts.run_analysis:main'
-        ]
-    },
-    author='A.J. Brown',
-    author_email='Ansley.Brown@colostate.edu',
-    description='A package for lysimeter data processing and analysis.',
-    url='https://github.com/your-repo/lysimeter-analysis',
-)
+```powershell
+python -m pip install build twine PyYAML
+python -m build code --outdir dist
+python -m twine check --strict "dist/*"
+python .github/check_release.py
+$wheel = (Get-ChildItem dist/*.whl).FullName
+python -m pip install "$wheel[app]"
+python -m pip check
+run_analysis --help
+lysimeter-app --help
+python -m unittest discover -s code/tests -v
 ```
+
+Launch `lysimeter-app` outside the checkout and verify that it accepts uploaded files. The repository tests use the example inputs from the checkout. The distribution check verifies the archive contents, author names, version and license.
+
+## Set up PyPI once
+
+Create the GitHub Actions environment `pypi` and configure release protections, including a required reviewer where available. Register a [pending trusted publisher on PyPI](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for a new project. For an existing project, configure the publisher in its settings.
+
+| Setting | Value |
+| --- | --- |
+| PyPI project | `lysimeter-analysis` |
+| GitHub owner | `ansleybrown1337` |
+| Repository | `lysimeter-analysis` |
+| Workflow filename | `python-publish.yml` |
+| Environment | `pypi` |
+
+The [workflow](../.github/workflows/python-publish.yml) uses short-lived credentials. Pull requests and manual runs perform checks only. Run it manually before the first release to verify CI.
+
+## Publish
+
+After all checks and approvals, publish a stable GitHub release using a lowercase `v` followed by the exact version. This triggers a build and tests. Only the publish job receives permission to request a PyPI token. Prereleases skip publication.
+
+Verify the published wheel in a new environment using the version just released, for example `python -m pip install "lysimeter-analysis[app]==2.0.0"`. Check both commands and confirm the software citation and archive metadata.

@@ -1,4 +1,4 @@
-"""Streamlit interface for A.J. Brown's weighing lysimeter analysis."""
+"""Streamlit interface for weighing lysimeter analysis."""
 
 from datetime import date
 from pathlib import Path
@@ -13,6 +13,7 @@ CODE = Path(__file__).resolve().parents[1]
 if str(CODE) not in sys.path:
     sys.path.insert(0, str(CODE))
 
+from lysimeter_analysis import __version__  # noqa: E402
 from lysimeter_analysis.dat_file_merger import (  # noqa: E402
     TIMESCALES,
     date_bounds,
@@ -24,6 +25,7 @@ from lysimeter_analysis.non_standard_events import DEFAULT_THRESHOLD_MM  # noqa:
 from lysimeter_analysis.run_analysis import run_analysis  # noqa: E402
 
 EXAMPLES = CODE.parent / "public_data"
+HAS_EXAMPLES = (CODE / "pyproject.toml").is_file() and EXAMPLES.is_dir()
 PLANTING = date(2022, 5, 15)
 HARVEST = date(2022, 10, 15)
 FREQUENCIES = {
@@ -49,11 +51,12 @@ def change_source():
 
 
 def choose_files(example):
-    st.button(
-        "Use my uploads" if example else "Use example data",
-        on_click=change_source,
-        type="secondary" if example else "primary",
-    )
+    if HAS_EXAMPLES:
+        st.button(
+            "Use my uploads" if example else "Use example data",
+            on_click=change_source,
+            type="secondary" if example else "primary",
+        )
     with st.expander("Upload files for one lysimeter", expanded=not example):
         data = st.file_uploader(
             "Lysimeter readings (.dat)",
@@ -80,8 +83,8 @@ def choose_files(example):
         st.write("**2022 large lysimeter example** · Review the dates and settings below.")
         st.caption(" · ".join(f.name for f in sources))
         st.caption(
-            "Use these data to try the workflow. Verify the station units before "
-            "interpreting the example ETr or Kc values."
+            "Demonstration only. Do not use the example results to estimate site water use "
+            "or derive crop coefficients for irrigation scheduling."
         )
     return data, weather, manual, calibration
 
@@ -275,12 +278,12 @@ def main():
         "Add daily weather to calculate reference ET (ETr) and crop coefficients (Kc)."
     )
     st.caption(
-        "Beta · [A.J. Brown](mailto:Ansley.Brown@colostate.edu) · "
+        f"v{__version__} · [Ansley J. Brown](mailto:Ansley.Brown@colostate.edu) and Allan Andales · "
         "[File formats](https://github.com/ansleybrown1337/lysimeter-analysis/tree/main/documentation) · "
         "[Tutorial](https://www.loom.com/share/9c793730e6914da0ae5b7aee1609f762) · "
         "[Source](https://github.com/ansleybrown1337/lysimeter-analysis)"
     )
-    example = st.session_state.get("example", False)
+    example = HAS_EXAMPLES and st.session_state.get("example", False)
     files, weather, manual, calibration = choose_files(example)
     active = {identity(f) for f in [*files, weather]}
     cache = st.session_state.setdefault("timestamps", {})

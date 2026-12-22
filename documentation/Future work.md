@@ -41,6 +41,8 @@ Start by distinguishing uncertainty in **average agreement** from uncertainty in
 
 ### S5. Test sensitivity to filtering and record boundaries
 
+- [ ] **Events at the beginning or end of a record.** The ET filter cannot interpolate across a flagged interval without valid observations on both sides. Test a warning that identifies affected dates and durations. Truncate otherwise complete records at known events and compare estimates against the full record. Evaluate nighttime, daytime and overnight events extending past sunrise separately. Assess bias in daily and seasonal ETa across crops before adopting any replacement rate.
+
 - [ ] Compare continuous and separate runs across partial days, gaps, midnight events and changes in sampling interval. Test the [event threshold](../code/lysimeter_analysis/non_standard_events.py) and [cleaning rules](../code/lysimeter_analysis/water_balance.py) for negative values, 70% changes and three-standard-deviation departures. Quantify effects on daily peaks and seasonal totals. Define when to flag or withhold incomplete estimates.
 - [ ] Benchmark an independently verified implementation of the adaptive window and adaptive threshold filter, including [alternative interpolation schemes](https://hess.copernicus.org/articles/20/2309/2016/hess-20-2309-2016.html). Audit the experimental [utility](../code/lysimeter_analysis/utils.py) before using it as a comparator.
 

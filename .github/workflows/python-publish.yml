@@ -1,14 +1,8 @@
-# This workflow will upload a Python Package using Twine when a release is created
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#publishing-to-package-registries
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-name: Upload Python Package
+name: Check and publish Python distributions
 
 on:
+  pull_request:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -16,24 +10,48 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
-
+  check:
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python
-      uses: actions/setup-python@v3
-      with:
-        python-version: '3.x'
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install build
-    - name: Build package
-      run: python -m build code --outdir "$GITHUB_WORKSPACE/dist"
-    - name: Publish package
-      uses: pypa/gh-action-pypi-publish@27b31702a0e7fc50959f5ad993c78deac1bdfc29
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and inspect distributions
+        run: |
+          python -m pip install build twine PyYAML
+          python -m build code --outdir "$GITHUB_WORKSPACE/dist"
+          python -m twine check --strict dist/*
+          python .github/check_release.py
+      - name: Test installed wheel
+        run: |
+          wheel=(dist/*.whl)
+          python -m pip install "${wheel[0]}[app]"
+          python -m pip check
+          run_analysis --help
+          lysimeter-app --help
+          python -m unittest discover -s code/tests
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: check
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
