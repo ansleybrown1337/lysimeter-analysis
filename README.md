@@ -3,6 +3,7 @@
 Estimate actual evapotranspiration (ETa) from weighing lysimeter data. Add daily weather to calculate alfalfa reference ET (ETr) and crop coefficients (Kc).
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://csu-lysimeter-analysis.streamlit.app/)
+[![DOI 10.5281/zenodo.25547117](https://zenodo.org/badge/DOI/10.5281/zenodo.25547117.svg)](https://doi.org/10.5281/zenodo.25547117)
 
 [Run the app or Python package](./documentation/How%20to%20run.md) · [Future work and validation](./documentation/Future%20work.md)
 
@@ -12,7 +13,11 @@ With daily weather and crop dates, [fit a four-stage seasonal Kc curve](./docume
 
 **Software authors** — Ansley J. Brown and Allan Andales, Colorado State University.
 
-[Software citation](./CITATION.cff) · [GNU GPL version 2 only](./LICENSE.md) · [Changelog](./CHANGELOG.md)
+**Cite version 2.0.0**
+
+Brown, A. J., & Andales, A. (2026). *lysimeter-analysis* (Version 2.0.0) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25547117](https://doi.org/10.5281/zenodo.25547117)
+
+[Citation metadata](./CITATION.cff) · [Authors](./AUTHORS.md) · [GNU GPL version 2 only](./LICENSE.md) · [Changelog](./CHANGELOG.md)
 
 ## Table of Contents
 

@@ -4,6 +4,7 @@ type: software
 title: lysimeter-analysis
 version: "2.0.0"
 date-released: "2026-12-22"
+doi: "10.5281/zenodo.25547117"
 authors:
   - given-names: Ansley J.
     family-names: Brown

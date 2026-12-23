@@ -22,4 +22,6 @@ Supply readings from one instrument at a time. No field data are distributed wit
 
 ## Citation and license
 
-Ansley J. Brown and Allan Andales, Colorado State University. Cite the installed version using [CITATION.cff](https://github.com/ansleybrown1337/lysimeter-analysis/blob/main/CITATION.cff). The software is licensed under the GNU General Public License, version 2 only (GPL-2.0-only).
+Brown, A. J., & Andales, A. (2026). *lysimeter-analysis* (Version 2.0.0) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25547117](https://doi.org/10.5281/zenodo.25547117)
+
+See [CITATION.cff](https://github.com/ansleybrown1337/lysimeter-analysis/blob/main/CITATION.cff) for citation metadata. The software is licensed under the GNU General Public License, version 2 only (GPL-2.0-only).

@@ -26,7 +26,7 @@ Events extending beyond the beginning or end of an analysis period may lack suff
 
 ### Citation and license
 
-Cite **Ansley J. Brown and Allan Andales**, *lysimeter-analysis*, version 2.0.0. The software is licensed under the GNU General Public License, version 2 only (`GPL-2.0-only`).
+Cite **Ansley J. Brown and Allan Andales** (2026), *lysimeter-analysis*, [version 2.0.0 on Zenodo](https://doi.org/10.5281/zenodo.25547117). The software is licensed under the GNU General Public License, version 2 only (`GPL-2.0-only`).
 
 ## Historical beta
 
